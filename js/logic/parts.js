@@ -1,9 +1,11 @@
 // Every part's [speed, accel, grip] points sum to zero, so no build is strictly better.
 export const BODIES = [
-  { id: 'chocolate', name: 'טבלת שוקולד', pts: [2, -1, -1] },
-  { id: 'cupcake', name: 'קאפקייק', pts: [-1, 2, -1] },
-  { id: 'wafer', name: 'וופל', pts: [0, 0, 0] },
-  { id: 'gum', name: 'מסטיק', pts: [-1, -1, 2] },
+  { id: 'chocolate', name: 'פורמולה שוקולד', pts: [2, -1, -1] },
+  { id: 'cupcake', name: 'הוט־רוד קאפקייק', pts: [-1, 2, -1] },
+  { id: 'wafer', name: 'ראלי וופל', pts: [0, 0, 0] },
+  { id: 'gum', name: 'ספורט מסטיק', pts: [-1, -1, 2] },
+  { id: 'jelly', name: 'באגי ג׳לי', pts: [-1, 1, 0] },
+  { id: 'licorice', name: 'לה־מאן ליקריץ', pts: [1, 0, -1] },
 ];
 
 export const WHEELS = [

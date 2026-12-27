@@ -1,0 +1,332 @@
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createAudio } from './audio.js';
+import { createInput } from './input.js';
+import { createRace, stepRace } from './logic/race.js';
+import { decodeShare, encodeShare, formatTime } from './logic/share.js';
+import { createTrack } from './logic/track.js';
+import { animateCar, buildCar, disposeCar } from './render/carModel.js';
+import { createItemViews, createParticles, createShieldBubble } from './render/effects.js';
+import { SPRINKLE_COLORS, candy, mesh } from './render/materials.js';
+import { buildWorld } from './render/world.js';
+import { $, createHud, loadCar, setupGarage, showResults } from './ui.js';
+
+function fatal(text) {
+  $('fatal').hidden = false;
+  $('fatal').firstElementChild.textContent = text;
+}
+
+function createRenderer() {
+  try {
+    return new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+  } catch {
+    fatal('הדפדפן הזה לא תומך בגרפיקה תלת־ממדית (WebGL). נסו Chrome, Safari או Firefox עדכניים.');
+    return null;
+  }
+}
+
+function start(renderer) {
+  const input = createInput({ onPause: () => setPaused(!paused) });
+  const lite = input.touch;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.25 : 1.75));
+  renderer.shadowMap.enabled = !lite;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+  function makeScene() {
+    const scene = new THREE.Scene();
+    scene.environment = env;
+    scene.environmentIntensity = 0.32;
+    scene.add(new THREE.HemisphereLight(0xdfe9ff, 0xd97fb0, 0.55));
+    const sun = new THREE.DirectionalLight(0xfff0d8, 1.7);
+    sun.position.set(40, 60, 30);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -55, right: 55, top: 55, bottom: -55, near: 1, far: 220 });
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.04;
+    scene.add(sun, sun.target);
+    return { scene, sun };
+  }
+
+  const track = createTrack();
+  const world = makeScene();
+  const scenery = buildWorld(world.scene, track);
+  const particles = createParticles(world.scene);
+  const items = createItemViews(world.scene);
+
+  // Showroom: a layered cake podium for the title and garage screens.
+  const show = makeScene();
+  show.scene.background = new THREE.Color(0xffb6d5);
+  show.scene.fog = new THREE.Fog(0xffb6d5, 25, 60);
+  show.scene.add(mesh(new THREE.CylinderGeometry(4.2, 4.2, 0.6, 56), candy(0xfff3e0), 0, -0.3, 0));
+  show.scene.add(mesh(new THREE.CylinderGeometry(5.2, 5.2, 1, 56), candy(0xff6fae), 0, -1.1, 0));
+  show.scene.add(mesh(new THREE.CylinderGeometry(40, 40, 1, 56), candy(0xc9a7ff, { rough: 0.6 }), 0, -2.1, 0));
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2;
+    show.scene.add(mesh(new THREE.SphereGeometry(0.28, 16, 12), candy(SPRINKLE_COLORS[i % 6]), Math.cos(a) * 4.7, -0.5, Math.sin(a) * 4.7));
+    if (i % 3 === 0) show.scene.add(mesh(new THREE.SphereGeometry(1.1, 18, 12), candy(SPRINKLE_COLORS[(i / 3) % 5]), Math.cos(a) * 17, -1.3, Math.sin(a) * 17));
+  }
+
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 2500);
+  const renderPass = new RenderPass(world.scene, camera);
+  let composer = null;
+  if (!lite) {
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    composer = new EffectComposer(renderer, target);
+    composer.addPass(renderPass);
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.22, 0.45, 1.05));
+    composer.addPass(new OutputPass());
+  }
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight, false);
+    composer?.setPixelRatio(renderer.getPixelRatio());
+    composer?.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  const audio = createAudio();
+  const hud = createHud(track);
+  const car = loadCar();
+  let challenge = decodeShare(location.hash);
+  let showCar;
+  let race = null;
+  let models = [];
+  let paused = false;
+  let finishTimer = 0;
+  let resultsTimer = 0;
+  let time = 0;
+  const camPos = new THREE.Vector3();
+
+  function setShowCar(look) {
+    if (showCar) {
+      show.scene.remove(showCar);
+      disposeCar(showCar);
+    }
+    showCar = buildCar(look, 1);
+    show.scene.add(showCar);
+  }
+
+  function setScreen(name) {
+    document.body.dataset.screen = name;
+    if (name === 'title') {
+      setShowCar(challenge ? challenge.car : car);
+      $('challenge').hidden = !challenge;
+      if (challenge) $('challenge').textContent = `אתגר מחבר: לנצח את הזמן ${formatTime(challenge.timeMs / 1000)}`;
+    } else if (name === 'garage') {
+      setShowCar(car);
+    }
+    if (name === 'title' || name === 'garage') clearRace();
+  }
+
+  function clearRace() {
+    for (const m of models) {
+      world.scene.remove(m);
+      disposeCar(m);
+    }
+    models = [];
+    race = null;
+    paused = false;
+    $('paused').hidden = true;
+    audio.engine(0, false);
+  }
+
+  function startRace() {
+    audio.unlock();
+    clearRace();
+    race = createRace(track, { ...car });
+    models = race.cars.map((c) => {
+      const m = buildCar(c.look, c.ai ? c.id + 2 : 1);
+      m.rotation.order = 'YXZ';
+      const bubble = createShieldBubble();
+      m.add(bubble);
+      m.userData.bubble = bubble;
+      world.scene.add(m);
+      return m;
+    });
+    items.reset(race);
+    particles.clear();
+    input.clear();
+    finishTimer = 0;
+    hud.banner('3', 1);
+    setScreen('race');
+    placeCamera(1);
+  }
+
+  function setPaused(value) {
+    if (document.body.dataset.screen !== 'race') return;
+    paused = value;
+    $('paused').hidden = !paused;
+    input.clear();
+    if (paused) audio.engine(0, false);
+  }
+
+  function placeCamera(blend) {
+    const me = race.player;
+    const dir = me.moveDir + Math.atan2(Math.sin(me.heading - me.moveDir), Math.cos(me.heading - me.moveDir)) * 0.5;
+    const fx = Math.sin(dir);
+    const fz = Math.cos(dir);
+    const want = new THREE.Vector3(me.x - fx * 11, me.y + 5.2, me.z - fz * 11);
+    camPos.lerp(want, blend);
+    camera.position.copy(camPos);
+    camera.lookAt(me.x + fx * 7, me.y + 1.6, me.z + fz * 7);
+    const portrait = camera.aspect < 1 ? 14 : 0;
+    const fov = 60 + portrait + Math.min(1, Math.abs(me.speed) / 45) * 8 + (me.boosting ? 10 : 0);
+    camera.fov += (fov - camera.fov) * Math.min(1, blend * 1.5);
+    camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  }
+
+  function handle(event) {
+    const mine = event.car === race.player;
+    if (event.type === 'count') {
+      hud.banner(String(event.n));
+      audio.play('count');
+    } else if (event.type === 'go') {
+      hud.banner('צאו! 🍭');
+      audio.play('go');
+    } else if (event.type === 'finish') {
+      particles.emit(event.car.x, event.car.y + 3, event.car.z, { count: 90, spread: 12, up: 9, ttl: 1.8 });
+      if (mine) {
+        hud.banner('סיום!', 3);
+        audio.play('finish');
+        finishTimer = 2.6;
+      }
+    } else if (mine && event.type === 'lap') {
+      hud.banner(event.car.dist >= track.length * 2 ? 'הקפה אחרונה!' : 'הקפה 2', 1.4);
+      audio.play('lap');
+    } else if (mine && (event.type === 'hit' || event.type === 'slip')) {
+      hud.banner(event.type === 'hit' ? 'אאוץ׳!' : 'מחליקים!', 0.9);
+      audio.play('hit');
+    } else if (mine && (event.type === 'pickup' || event.type === 'use')) {
+      audio.play(event.type);
+    }
+  }
+
+  function updateRace(dt) {
+    for (const event of stepRace(race, input.read(), dt)) handle(event);
+    race.cars.forEach((c, i) => {
+      const m = models[i];
+      m.position.set(c.x, c.y, c.z);
+      m.rotation.set(c.airborne ? -c.vy * 0.015 : 0, c.heading - (c.drifting ? c.steer * 0.22 : 0), 0);
+      m.userData.bubble.visible = c.shield > 0;
+      animateCar(m, c, dt);
+      const back = [c.x - Math.sin(c.heading) * 2.2, c.y + 0.5, c.z - Math.cos(c.heading) * 2.2];
+      if (c.drifting) particles.emit(...back, { count: 2, hex: c.boost > 0.6 ? 0xff4f9a : 0x5fe0ff, spread: 5, ttl: 0.35 });
+      if (c.boosting) particles.emit(...back, { count: 4, spread: 3, ttl: 0.5 });
+      else if (c.offroad && Math.abs(c.speed) > 8 && !c.airborne) particles.emit(...back, { count: 1, hex: 0xfff1f7, spread: 4, ttl: 0.5 });
+    });
+    items.update(race, time);
+    particles.update(dt);
+    hud.update(race, dt);
+    placeCamera(1 - Math.exp(-7 * dt));
+    const me = race.player;
+    world.sun.position.set(me.x + 40, me.y + 60, me.z + 30);
+    world.sun.target.position.set(me.x, me.y, me.z);
+    audio.engine(me.speed, !me.finished);
+    if (finishTimer > 0 && (finishTimer -= dt) <= 0) {
+      showResults(race, challenge);
+      $('share-note').textContent = '';
+      resultsTimer = 0;
+      document.body.dataset.screen = 'results';
+    }
+  }
+
+  function updateShowroom(screen) {
+    const portrait = camera.aspect < 1;
+    camera.fov = 45;
+    const dist = portrait ? 17 : 12.5;
+    camera.position.set(0, dist * 0.36, dist);
+    camera.lookAt(0, screen === 'title' && !portrait ? 0.9 : 0.8, 0);
+    if (screen === 'garage') {
+      // Shift the car out from behind the panel: left on wide screens, up on tall ones.
+      camera.setViewOffset(innerWidth, innerHeight, portrait ? 0 : -Math.min(420, innerWidth * 0.5) / 2, portrait ? innerHeight * 0.27 : 0, innerWidth, innerHeight);
+    } else {
+      camera.clearViewOffset();
+    }
+    camera.updateProjectionMatrix();
+    showCar.rotation.y = time * 0.6 + 0.6;
+  }
+
+  $('play').addEventListener('click', startRace);
+  $('garage-race').addEventListener('click', startRace);
+  $('again').addEventListener('click', startRace);
+  $('open-garage').addEventListener('click', () => {
+    audio.unlock();
+    setScreen('garage');
+  });
+  $('result-garage').addEventListener('click', () => setScreen('garage'));
+  $('garage-back').addEventListener('click', () => setScreen('title'));
+  $('quit').addEventListener('click', () => setScreen('title'));
+  $('resume').addEventListener('click', () => setPaused(false));
+  $('pause').addEventListener('click', () => setPaused(true));
+  $('mute').addEventListener('click', () => {
+    $('mute').textContent = audio.toggle() ? '🔇' : '🔊';
+  });
+  $('share').addEventListener('click', async () => {
+    const url = location.origin + location.pathname + encodeShare(car, race.player.finishTime * 1000);
+    try {
+      if (navigator.share && lite) await navigator.share({ title: 'Sweet Drift', text: 'נראה אם תנצחו את הזמן שלי!', url });
+      else {
+        await navigator.clipboard.writeText(url);
+        $('share-note').textContent = 'הקישור הועתק. שלחו אותו לחברים!';
+      }
+    } catch {
+      $('share-note').textContent = url;
+    }
+  });
+  addEventListener('hashchange', () => {
+    challenge = decodeShare(location.hash);
+    if (document.body.dataset.screen === 'title') setScreen('title');
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && race && !race.player.finished) setPaused(true);
+  });
+
+  setupGarage(car, setShowCar);
+  setScreen('title');
+
+  let last = performance.now();
+  function frame(dt) {
+    const screen = document.body.dataset.screen;
+    let scene = show.scene;
+    if (race) {
+      scene = world.scene;
+      if (!paused) {
+        time += dt;
+        updateRace(dt);
+        scenery.update(time, dt);
+        if (screen === 'results' && (resultsTimer += dt) > 1) {
+          resultsTimer = 0;
+          showResults(race, challenge);
+        }
+      }
+    } else {
+      time += dt;
+      updateShowroom(screen);
+    }
+    renderPass.scene = scene;
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+  }
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
+    last = now;
+    frame(dt);
+  });
+
+  // For testing from the console.
+  window.__game = { frame, startRace, setScreen, get race() { return race; } };
+}
+
+const renderer = createRenderer();
+if (renderer) start(renderer);

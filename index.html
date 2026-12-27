@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Sweet Drift – מרוץ ממתקים</title>
+  <meta name="description" content="בונים מכונית מממתקים ומתחרים בדפדפן">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍭</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+</head>
+<body data-screen="title">
+  <canvas id="view"></canvas>
+
+  <section id="title" class="screen">
+    <header>
+      <h1 dir="ltr">Sweet <span>Drift</span></h1>
+      <p>מרוץ ממתקים</p>
+    </header>
+    <div id="challenge" class="card" hidden></div>
+    <nav>
+      <button id="play" class="big">שחק 🏁</button>
+      <button id="open-garage">מוסך 🔧</button>
+    </nav>
+  </section>
+
+  <section id="garage" class="screen">
+    <div class="panel card">
+      <h2>המוסך</h2>
+      <div id="parts"></div>
+      <div id="stats"></div>
+      <div class="row">
+        <button id="garage-race" class="big">למרוץ! 🏁</button>
+        <button id="garage-back">חזרה</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="race" class="screen">
+    <div id="hud-top">
+      <div class="pill"><b id="place">12</b><small id="total">/12</small></div>
+      <div class="pill">הקפה <b id="lap">1</b><small>/3</small></div>
+      <div class="pill" dir="ltr" id="clock">0:00.00</div>
+    </div>
+    <canvas id="minimap" width="220" height="220"></canvas>
+    <div id="hud-side">
+      <button id="pause" aria-label="השהיה">⏸</button>
+      <button id="mute" aria-label="השתקה">🔊</button>
+    </div>
+    <div id="item" class="pill" aria-label="פריט"></div>
+    <div id="boost"><div></div><span>טורבו סוכר</span></div>
+    <div id="banner" aria-live="polite"></div>
+    <div id="help">חצים / WASD לנהיגה · רווח לדריפט · Shift לטורבו · E לפריט</div>
+    <div id="touch">
+      <div class="steer" dir="ltr">
+        <button data-key="left">◀</button>
+        <button data-key="right">▶</button>
+      </div>
+      <div class="actions">
+        <button data-key="brake">בלם</button>
+        <button data-key="item">פריט</button>
+        <button data-key="boost">טורבו</button>
+        <button data-key="drift" class="wide">דריפט</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="paused" class="overlay" hidden>
+    <div class="card">
+      <h2>הפסקה</h2>
+      <button id="resume" class="big">להמשיך</button>
+      <button id="quit">לצאת</button>
+    </div>
+  </section>
+
+  <section id="results" class="screen">
+    <div class="card">
+      <h2 id="result-title"></h2>
+      <p id="result-sub"></p>
+      <ol id="result-list"></ol>
+      <div class="row">
+        <button id="again" class="big">שוב</button>
+        <button id="share">שיתוף אתגר 🔗</button>
+        <button id="result-garage">מוסך</button>
+      </div>
+      <p id="share-note" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <div id="fatal" class="overlay" hidden><div class="card"></div></div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

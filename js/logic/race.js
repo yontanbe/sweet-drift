@@ -11,18 +11,24 @@ export const RIVALS = [
   { name: 'טופי', car: { body: 1, wheels: 1, topper: 1, color: 1, sprinkles: 1 } },
   { name: 'מרשמלו', car: { body: 3, wheels: 2, topper: 0, color: 7, sprinkles: 1 } },
   { name: 'קרמל', car: { body: 0, wheels: 3, topper: 2, color: 5, sprinkles: 0 } },
-  { name: 'ליקריץ', car: { body: 2, wheels: 0, topper: 3, color: 2, sprinkles: 1 } },
-  { name: 'סוכריונת', car: { body: 1, wheels: 2, topper: 2, color: 3, sprinkles: 1 } },
+  { name: 'ליקריץ', car: { body: 5, wheels: 0, topper: 3, color: 2, sprinkles: 1 } },
+  { name: 'סוכריונת', car: { body: 4, wheels: 2, topper: 2, color: 3, sprinkles: 1 } },
+  { name: 'שוקו', car: { body: 0, wheels: 1, topper: 3, color: 8, sprinkles: 0 } },
+  { name: 'פיסטוק', car: { body: 2, wheels: 0, topper: 1, color: 3, sprinkles: 1 } },
+  { name: 'דובדבני', car: { body: 3, wheels: 3, topper: 0, color: 6, sprinkles: 0 } },
+  { name: 'לימונדה', car: { body: 4, wheels: 1, topper: 3, color: 4, sprinkles: 1 } },
+  { name: 'אוכמנית', car: { body: 5, wheels: 2, topper: 2, color: 1, sprinkles: 0 } },
+  { name: 'וניל', car: { body: 2, wheels: 3, topper: 1, color: 7, sprinkles: 1 } },
 ];
 
 // The player starts last on the grid; rivals are in front.
 export function createRace(track, playerCar, { rivals = RIVALS, random = Math.random } = {}) {
-  const entrants = [...rivals.map((r, i) => ({ ...r, ai: true, skill: 0.9 + i * 0.022 })),
+  const entrants = [...rivals.map((r, i) => ({ ...r, ai: true, skill: 0.89 + (0.11 * i) / Math.max(1, rivals.length - 1) })),
     { name: 'אני', car: playerCar, ai: false, skill: 1 }];
   const cars = entrants.map((e, i) => {
     const row = Math.floor(i / 2);
     const lane = i % 2 ? -4 : 4;
-    const car = createCar(track, -24 + (2 - row) * 7, lane, statsFor(e.car));
+    const car = createCar(track, -10 - row * 7, lane, statsFor(e.car));
     return Object.assign(car, { id: i, name: e.name, look: e.car, ai: e.ai, skill: e.skill, lane, itemWait: 0 });
   });
   const boxes = [];
