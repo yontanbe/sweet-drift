@@ -1,7 +1,9 @@
 import { ZONES, project, sampleAt, wrapIndex } from './track.js';
 
 export const WALL = 7; // soft barrier this far past the road edge
-const TURN = 1.9;
+const TURN = 2.1;
+const STEER_IN = 5; // full lock after a fifth of a second
+const STEER_OUT = 10;
 const GRAVITY = 32;
 
 export function angleDiff(a, b) {
@@ -24,6 +26,7 @@ export function createCar(track, dist, lane, stats) {
     dist,
     lateral: lane,
     steer: 0,
+    wheel: 0,
     drifting: false,
     airborne: false,
     offroad: false,
@@ -46,7 +49,11 @@ export function stepCar(car, input, track, dt) {
   car.shield = Math.max(0, car.shield - dt);
   car.rush = Math.max(0, car.rush - dt);
 
-  const steer = car.stun > 0 ? 0 : Math.max(-1, Math.min(1, input.steer || 0));
+  // Keys are on/off, so the wheel travels toward them instead of jumping.
+  const want = car.stun > 0 ? 0 : Math.max(-1, Math.min(1, input.steer || 0));
+  const rate = (want !== 0 && want * car.wheel >= 0 ? STEER_IN : STEER_OUT) * dt;
+  car.wheel += Math.max(-rate, Math.min(rate, want - car.wheel));
+  const steer = car.wheel;
   car.steer = steer;
   // Once empty, the meter needs a little charge before turbo restarts.
   const enough = car.boost > (car.boosting ? 0.01 : 0.1);
@@ -74,8 +81,14 @@ export function stepCar(car, input, track, dt) {
   if (car.drifting && !car.boosting) car.boost = Math.min(1, car.boost + dt * 0.3);
 
   const speedFactor = Math.min(1, Math.abs(car.speed) / 14) * Math.sign(car.speed || 1);
-  car.heading -= steer * TURN * (car.drifting ? 1.4 : 1) * speedFactor * dt;
-  const hold = car.slip > 0 ? 0.6 : car.drifting ? grip * 0.45 : grip;
+  // Gentler at high speed, so straights stay steady.
+  const calm = 1 - 0.3 * Math.min(1, Math.abs(car.speed) / maxSpeed);
+  car.heading -= steer * TURN * calm * (car.drifting ? 1.5 : 1) * speedFactor * dt;
+  if (input.assist && want === 0 && !car.airborne && car.speed > 5) {
+    const off = angleDiff(track.samples[car.idx].heading, car.heading);
+    if (Math.abs(off) < 1) car.heading += off * Math.min(1, 2.4 * dt);
+  }
+  const hold = car.slip > 0 ? 0.6 : car.drifting ? grip * 0.6 : grip * 1.6;
   car.moveDir += angleDiff(car.heading, car.moveDir) * Math.min(1, hold * dt);
   if (car.slip > 0) car.heading += Math.sin(car.slip * 11) * 2.2 * dt;
 

@@ -1,4 +1,4 @@
-import { BODIES, COLORS, DEFAULT_CAR, TOPPERS, WHEELS, sanitizeCar, statsFor } from './logic/parts.js';
+import { BODIES, COLORS, DEFAULT_CAR, FACES, TOPPERS, WHEELS, sanitizeCar, statsFor } from './logic/parts.js';
 import { LAPS, lapOf, standings } from './logic/race.js';
 import { formatTime } from './logic/share.js';
 
@@ -46,6 +46,7 @@ export function recordBest(car, timeMs) {
 
 export function setupGarage(car, onChange) {
   const groups = [
+    ['face', 'אופי', FACES],
     ['body', 'גוף', BODIES.map((b) => b.name)],
     ['wheels', 'גלגלים', WHEELS.map((w) => w.name)],
     ['topper', 'קישוט', TOPPERS.map((t) => t.name)],

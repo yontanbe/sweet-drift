@@ -8,17 +8,17 @@ const STEP = 1 / 60;
 const ITEMS = ['gum', 'syrup', 'shield'];
 
 export const RIVALS = [
-  { name: 'טופי', car: { body: 1, wheels: 1, topper: 1, color: 1, sprinkles: 1 } },
-  { name: 'מרשמלו', car: { body: 3, wheels: 2, topper: 0, color: 7, sprinkles: 1 } },
-  { name: 'קרמל', car: { body: 0, wheels: 3, topper: 2, color: 5, sprinkles: 0 } },
-  { name: 'ליקריץ', car: { body: 5, wheels: 0, topper: 3, color: 2, sprinkles: 1 } },
-  { name: 'סוכריונת', car: { body: 4, wheels: 2, topper: 2, color: 3, sprinkles: 1 } },
-  { name: 'שוקו', car: { body: 0, wheels: 1, topper: 3, color: 8, sprinkles: 0 } },
-  { name: 'פיסטוק', car: { body: 2, wheels: 0, topper: 1, color: 3, sprinkles: 1 } },
-  { name: 'דובדבני', car: { body: 3, wheels: 3, topper: 0, color: 6, sprinkles: 0 } },
-  { name: 'לימונדה', car: { body: 4, wheels: 1, topper: 3, color: 4, sprinkles: 1 } },
-  { name: 'אוכמנית', car: { body: 5, wheels: 2, topper: 2, color: 1, sprinkles: 0 } },
-  { name: 'וניל', car: { body: 2, wheels: 3, topper: 1, color: 7, sprinkles: 1 } },
+  { name: 'טופי', car: { body: 1, wheels: 1, topper: 1, color: 1, sprinkles: 1, face: 2 } },
+  { name: 'מרשמלו', car: { body: 3, wheels: 2, topper: 0, color: 7, sprinkles: 1, face: 4 } },
+  { name: 'קרמל', car: { body: 0, wheels: 3, topper: 2, color: 5, sprinkles: 0, face: 1 } },
+  { name: 'ליקריץ', car: { body: 5, wheels: 0, topper: 3, color: 2, sprinkles: 1, face: 3 } },
+  { name: 'סוכריונת', car: { body: 4, wheels: 2, topper: 2, color: 3, sprinkles: 1, face: 0 } },
+  { name: 'שוקו', car: { body: 0, wheels: 1, topper: 3, color: 8, sprinkles: 0, face: 2 } },
+  { name: 'פיסטוק', car: { body: 2, wheels: 0, topper: 1, color: 3, sprinkles: 1, face: 4 } },
+  { name: 'דובדבני', car: { body: 3, wheels: 3, topper: 0, color: 6, sprinkles: 0, face: 1 } },
+  { name: 'לימונדה', car: { body: 4, wheels: 1, topper: 3, color: 4, sprinkles: 1, face: 3 } },
+  { name: 'אוכמנית', car: { body: 5, wheels: 2, topper: 2, color: 1, sprinkles: 0, face: 0 } },
+  { name: 'וניל', car: { body: 2, wheels: 3, topper: 1, color: 7, sprinkles: 1, face: 2 } },
 ];
 
 // The player starts last on the grid; rivals are in front.
@@ -179,7 +179,7 @@ function tick(race, playerInput, events) {
   if (before < 0) events.push({ type: 'go' });
 
   for (const car of race.cars) {
-    const input = car.ai || car.finished ? aiInput(race, car) : playerInput;
+    const input = car.ai || car.finished ? aiInput(race, car) : { ...playerInput, assist: true };
     car.prev = { x: car.x, y: car.y, z: car.z, heading: car.heading };
     const base = car.stats;
     if (car.ai) {

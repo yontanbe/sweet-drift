@@ -20,8 +20,10 @@ test('bad stored car falls back to defaults', () => {
 });
 
 test('share link round trips and rejects junk', () => {
-  const car = { body: 3, wheels: 2, topper: 1, color: 8, sprinkles: 0 };
+  const car = { body: 3, wheels: 2, topper: 1, color: 8, sprinkles: 0, face: 4 };
   assert.deepEqual(decodeShare(encodeShare(car, 187654.4)), { car, timeMs: 187654 });
+  // Links made before cars had faces still work.
+  assert.equal(decodeShare('#c=1.1.1.1.1&t=180000').car.face, 0);
   for (const bad of ['', '#', '#c=9.0.0.0.0&t=100000', '#c=0.0.0.0.0&t=1', '#c=<script>&t=100000', '#c=0.0.0&t=100000']) {
     assert.equal(decodeShare(bad), null, bad);
   }
@@ -75,6 +77,28 @@ test('gum homes on the car ahead, not one behind, across the start line', () => 
   race.shots.push({ owner: 99, dist: track.length - 2, lane: 0, speed: 0, life: 1, x: 0, y: 0, z: 0 });
   stepRace(race, idle, 1 / 60);
   assert.ok(race.shots[0].lane > 0, String(race.shots[0].lane));
+});
+
+test('right turns right and left turns left', () => {
+  for (const steer of [1, -1]) {
+    const car = createCar(track, 30, 0, statsFor(DEFAULT_CAR));
+    for (let i = 0; i < 90; i++) stepCar(car, { ...idle, throttle: true }, track, 1 / 60);
+    for (let i = 0; i < 30; i++) stepCar(car, { ...idle, throttle: true, steer }, track, 1 / 60);
+    // The left normal is positive, so steering right moves to negative lateral.
+    assert.equal(Math.sign(car.lateral), -steer);
+  }
+});
+
+test('a short tap is a small correction and the assist straightens out', () => {
+  const car = createCar(track, 30, 0, statsFor(DEFAULT_CAR));
+  const drive = (steer, frames) => {
+    for (let i = 0; i < frames; i++) stepCar(car, { ...idle, throttle: true, steer, assist: true }, track, 1 / 60);
+  };
+  drive(0, 120);
+  drive(1, 9);
+  drive(0, 60);
+  assert.ok(Math.abs(car.lateral) < 5, String(car.lateral));
+  assert.ok(Math.abs(car.heading - track.samples[car.idx].heading) < 0.06);
 });
 
 test('nothing moves during the countdown', () => {

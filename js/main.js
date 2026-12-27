@@ -118,6 +118,7 @@ function start(renderer) {
   let best = null;
   let time = 0;
   const camPos = new THREE.Vector3();
+  let camDir = 0;
 
   function setShowCar(look) {
     if (showCar) {
@@ -176,6 +177,7 @@ function start(renderer) {
     finishTimer = 0;
     hud.banner('3', 1);
     setScreen('race');
+    camDir = race.player.heading;
     placeCamera(1);
   }
 
@@ -202,14 +204,22 @@ function start(renderer) {
 
   function placeCamera(blend) {
     const me = { ...race.player, ...pose(race.player) };
-    const dir = me.moveDir + Math.atan2(Math.sin(me.heading - me.moveDir), Math.cos(me.heading - me.moveDir)) * 0.5;
+    let dir = me.moveDir + Math.atan2(Math.sin(me.heading - me.moveDir), Math.cos(me.heading - me.moveDir)) * 0.5;
+    camDir += Math.atan2(Math.sin(dir - camDir), Math.cos(dir - camDir)) * Math.min(1, blend);
+    dir = camDir;
+    // 1 while the countdown starts (camera in front, facing the player), 0 just before go.
+    const intro = Math.max(0, Math.min(1, (-race.time - 0.5) / 2));
+    const swing = intro * intro * (3 - 2 * intro);
+    dir += swing * Math.PI * 0.88;
     const fx = Math.sin(dir);
     const fz = Math.cos(dir);
-    const want = new THREE.Vector3(me.x - fx * 11, me.y + 5.2, me.z - fz * 11);
-    camPos.lerp(want, blend);
+    const back = 11 - swing * 4.8;
+    const want = new THREE.Vector3(me.x - fx * back, me.y + 5.2 - swing * 2.4, me.z - fz * back);
+    camPos.lerp(want, intro > 0 ? 1 : blend);
     camera.position.copy(camPos);
     if (shake > 0) camera.position.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shake));
-    camera.lookAt(me.x + fx * 7, me.y + 1.6, me.z + fz * 7);
+    const ahead = 7 * (1 - swing);
+    camera.lookAt(me.x + fx * ahead, me.y + 1.6 - swing * 0.3, me.z + fz * ahead);
     const portrait = camera.aspect < 1 ? 14 : 0;
     const fov = 60 + portrait + Math.min(1, Math.abs(me.speed) / 45) * 8 + (me.boosting ? 10 : 0);
     camera.fov += (fov - camera.fov) * Math.min(1, blend * 1.5);
@@ -272,7 +282,7 @@ function start(renderer) {
     shake = Math.max(0, shake - dt * 2.5);
     const fast = race.player.speed / race.player.stats.maxSpeed;
     streaks(race.player.finished ? 0 : race.player.boosting ? 1 : Math.max(0, (fast - 0.82) * 2));
-    placeCamera(1 - Math.exp(-7 * dt));
+    placeCamera(1 - Math.exp(-11 * dt));
     const me = race.player;
     world.sun.position.set(me.x + 40, me.y + 60, me.z + 30);
     world.sun.target.position.set(me.x, me.y, me.z);
@@ -286,7 +296,7 @@ function start(renderer) {
     }
   }
 
-  function updateShowroom(screen) {
+  function updateShowroom(screen, dt) {
     const portrait = camera.aspect < 1;
     camera.fov = 45;
     const dist = portrait ? 17 : 12.5;
@@ -299,7 +309,9 @@ function start(renderer) {
       camera.clearViewOffset();
     }
     camera.updateProjectionMatrix();
-    showCar.rotation.y = time * 0.6 + 0.6;
+    // Sway around a front three-quarter view so the face stays in sight.
+    showCar.rotation.y = 0.35 + Math.sin(time * 0.5) * 0.8;
+    animateCar(showCar, {}, dt);
   }
 
   $('play').addEventListener('click', startRace);
@@ -362,7 +374,7 @@ function start(renderer) {
       }
     } else {
       time += dt;
-      updateShowroom(screen);
+      updateShowroom(screen, dt);
     }
     renderPass.scene = scene;
     if (composer) composer.render();

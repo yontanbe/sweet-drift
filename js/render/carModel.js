@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODIES, COLORS, TOPPERS, WHEELS } from '../logic/parts.js';
+import { buildFace } from './face.js';
 import { SPRINKLE_COLORS, candy, canvasTexture, mesh, roundedBox, stripeTexture, swirlTexture } from './materials.js';
 
 const CHOCOLATE = 0x5a2b17;
@@ -120,7 +121,7 @@ const BUILDERS = {
     exhaust(g, -0.2, 0.62, -1.95);
     exhaust(g, 0.2, 0.62, -1.95);
     plate(g, number, 1.0, 0.64, -0.3);
-    return { front: [1.42, 1.45, 0.58, 0.48], rear: [1.4, -1.3, 0.74, 0.68], seat: [0.62, -0.2], deck: [1.3, -1.15] };
+    return { front: [1.42, 1.45, 0.58, 0.48], rear: [1.4, -1.3, 0.74, 0.68], seat: [0.62, -0.2], nose: [0.55, 2.5], deck: [1.3, -1.15] };
   },
   // Hot rod with an exposed candy engine.
   cupcake(g, color, number) {
@@ -141,7 +142,7 @@ const BUILDERS = {
     for (let x = -0.36; x <= 0.37; x += 0.18) box(g, 0.07, 0.6, 0.08, candy(LICORICE), x, 0.72, 2.28, 0.02);
     headlights(g, 0.72, 0.8, 1.95, 0.2);
     plate(g, number, 0.87, 0.85, -0.9);
-    return { front: [1.15, 1.6, 0.5, 0.36], rear: [1.38, -1.25, 0.86, 0.76], seat: [0.72, -0.55], deck: [1.4, -1.6] };
+    return { front: [1.15, 1.6, 0.5, 0.36], rear: [1.38, -1.25, 0.86, 0.76], seat: [0.72, -0.55], nose: [0.66, 2.34], deck: [1.4, -1.6] };
   },
   // Rally car built of wafer layers, with a roll cage.
   wafer(g, color, number) {
@@ -161,7 +162,7 @@ const BUILDERS = {
     for (const x of [-0.6, -0.2, 0.2, 0.6]) ball(g, 0.14, candy(0xfff6c0, { emissive: 0xffe680, glow: 0.9 }), x, 0.82, 2.22);
     wing(g, color, 2.1, 1.55, -1.95, 0.95);
     plate(g, number, 0.97, 0.8, -0.3);
-    return { front: [1.2, 1.4, 0.66, 0.5], rear: [1.22, -1.35, 0.66, 0.54], seat: [0.68, -0.45], deck: [1.05, -1.55] };
+    return { front: [1.2, 1.4, 0.66, 0.5], rear: [1.22, -1.35, 0.66, 0.54], seat: [0.68, -0.45], nose: [0.52, 2.4], deck: [1.05, -1.55] };
   },
   // Sleek glossy sports car.
   gum(g, color, number) {
@@ -180,7 +181,7 @@ const BUILDERS = {
     headlights(g, 0.66, 0.66, 1.98, 0.15);
     wing(g, color, 2.15, 1.48, -1.98, 1.05);
     plate(g, number, 1.2, 0.76, -0.1);
-    return { front: [1.22, 1.35, 0.62, 0.46], rear: [1.25, -1.3, 0.7, 0.6], seat: [0.55, -0.45], deck: [1.15, -1.45] };
+    return { front: [1.22, 1.35, 0.62, 0.46], rear: [1.25, -1.3, 0.7, 0.6], seat: [0.55, -0.45], nose: [0.56, 2.38], deck: [1.15, -1.45] };
   },
   // Tube-frame buggy with jelly panels.
   jelly(g, color, number) {
@@ -200,7 +201,7 @@ const BUILDERS = {
     for (const x of [-0.38, 0, 0.38]) ball(g, 0.15, candy(0xfff6c0, { emissive: 0xffe680, glow: 0.9 }), x, 2.14, -0.3);
     headlights(g, 0.45, 0.98, 1.85, 0.13);
     plate(g, number, 0.9, 0.95, -0.1);
-    return { front: [1.35, 1.4, 0.76, 0.54], rear: [1.38, -1.3, 0.82, 0.66], seat: [0.75, -0.25], deck: [1.32, -1.35] };
+    return { front: [1.35, 1.4, 0.76, 0.54], rear: [1.38, -1.3, 0.82, 0.66], seat: [0.75, -0.25], nose: [0.72, 2.36], deck: [1.32, -1.35] };
   },
   // Low, wide endurance prototype.
   licorice(g, color, number) {
@@ -215,26 +216,9 @@ const BUILDERS = {
     box(g, 2.9, 0.08, 0.4, candy(color), 0, 0.3, 2.3, 0.04);
     wing(g, color, 2.9, 1.5, -2.1, 0.9);
     plate(g, number, 1.4, 0.75, -0.1);
-    return { front: [1.15, 1.4, 0.55, 0.46], rear: [1.15, -1.45, 0.64, 0.6], seat: [0.42, -0.2], deck: [1.3, -1.2] };
+    return { front: [1.15, 1.4, 0.55, 0.46], rear: [1.15, -1.45, 0.64, 0.6], seat: [0.42, -0.2], nose: [0.42, 2.52], deck: [1.3, -1.2] };
   },
 };
-
-// Gummy-bear driver in a racing helmet.
-function driver(g, color, [y, z]) {
-  const fur = candy(color === 0xffd23f ? 0x3ddc97 : 0xffb02e, { rough: 0.2 });
-  const helmet = candy(color === 0xfff1e6 ? 0xe5383b : 0xffffff, { rough: 0.1 });
-  g.add(mesh(new THREE.CapsuleGeometry(0.34, 0.2, 6, 14), fur, 0, y + 0.3, z));
-  ball(g, 0.36, fur, 0, y + 0.86, z);
-  g.add(mesh(new THREE.SphereGeometry(0.43, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.55), helmet, 0, y + 0.92, z - 0.02));
-  g.add(mesh(new THREE.SphereGeometry(0.44, 20, 6, 0, Math.PI, Math.PI * 0.37, Math.PI * 0.14).rotateY(Math.PI), candy(LICORICE, { rough: 0.05 }), 0, y + 0.92, z));
-  ball(g, 0.14, candy(CREAM), 0, y + 0.74, z + 0.3);
-  box(g, 0.09, 0.05, 0.6, candy(color), 0, y + 1.36, z - 0.02, 0.02);
-  const steering = mesh(new THREE.TorusGeometry(0.24, 0.06, 8, 18), candy(LICORICE), 0, y + 0.42, z + 0.55);
-  steering.rotation.x = -0.5;
-  g.add(steering);
-  tube(g, [[-0.3, y + 0.45, z], [-0.22, y + 0.42, z + 0.52]], 0.09, fur);
-  tube(g, [[0.3, y + 0.45, z], [0.22, y + 0.42, z + 0.52]], 0.09, fur);
-}
 
 // Licorice tyre with a candy hub that matches the chosen wheel type.
 function wheel(kind, radius, width) {
@@ -310,7 +294,6 @@ export function buildCar(look, number = 1) {
   const parts = new THREE.Group();
   const color = COLORS[look.color];
   const spec = BUILDERS[BODIES[look.body].id](parts, color, number);
-  driver(parts, color, spec.seat);
   topper(parts, TOPPERS[look.topper].id, spec.deck);
   if (look.sprinkles) {
     const geo = new THREE.CapsuleGeometry(0.03, 0.14, 2, 6);
@@ -323,6 +306,9 @@ export function buildCar(look, number = 1) {
   }
   const chassis = bake(parts);
   group.add(chassis);
+  // Not baked: the eyes move. It rides on the chassis so it leans with the body.
+  const face = buildFace(look.face, paint(color), spec.seat, spec.nose);
+  chassis.add(face);
 
   const wheels = [];
   for (const [front, [half, z, radius, width]] of [[true, spec.front], [false, spec.rear]]) {
@@ -337,17 +323,20 @@ export function buildCar(look, number = 1) {
     }
     group.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, half * 2, 8).rotateZ(Math.PI / 2), chrome(), 0, radius, z));
   }
-  group.userData = { wheels, chassis };
+  group.userData = { wheels, chassis, face };
   return group;
 }
 
 // Frees per-car geometry; materials are shared and stay cached.
+// Eye geometries are module-level too: disposing them only makes three.js upload them again.
 export function disposeCar(model) {
   model.traverse((o) => o.geometry?.dispose());
 }
 
-export function animateCar(model, { speed = 0, steer = 0, drifting = false }, dt) {
-  const { wheels, chassis } = model.userData;
+export function animateCar(model, state, dt) {
+  const { speed = 0, steer = 0, drifting = false } = state;
+  const { wheels, chassis, face } = model.userData;
+  face.userData.animate(state, dt);
   for (const w of wheels) {
     w.spin.rotation.x += (speed / w.radius) * dt;
     if (w.front) w.pivot.rotation.y += (-steer * 0.4 - w.pivot.rotation.y) * Math.min(1, dt * 12);

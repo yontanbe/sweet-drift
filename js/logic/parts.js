@@ -22,11 +22,13 @@ export const TOPPERS = [
   { id: 'none', name: 'בלי' },
 ];
 
+export const FACES = ['נחוש', 'שמח', 'ערמומי', 'רגוע', 'נדהם'];
+
 export const COLORS = [
   0xff4f9a, 0x8a4fff, 0x2ec5ff, 0x3ddc97, 0xffd23f, 0xff7a2f, 0xe5383b, 0xfff1e6, 0x7b3f20,
 ];
 
-export const DEFAULT_CAR = Object.freeze({ body: 0, wheels: 0, topper: 0, color: 0, sprinkles: 1 });
+export const DEFAULT_CAR = Object.freeze({ body: 0, wheels: 0, topper: 0, color: 0, sprinkles: 1, face: 0 });
 
 const LIMITS = {
   body: BODIES.length,
@@ -34,6 +36,7 @@ const LIMITS = {
   topper: TOPPERS.length,
   color: COLORS.length,
   sprinkles: 2,
+  face: FACES.length,
 };
 
 export function sanitizeCar(obj) {
