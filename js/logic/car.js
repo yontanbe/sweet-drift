@@ -48,7 +48,9 @@ export function stepCar(car, input, track, dt) {
 
   const steer = car.stun > 0 ? 0 : Math.max(-1, Math.min(1, input.steer || 0));
   car.steer = steer;
-  car.boosting = car.stun <= 0 && (car.rush > 0 || (!!input.boost && car.boost > 0.01));
+  // Once empty, the meter needs a little charge before turbo restarts.
+  const enough = car.boost > (car.boosting ? 0.01 : 0.1);
+  car.boosting = car.stun <= 0 && (car.rush > 0 || (!!input.boost && enough));
   if (car.boosting && car.rush <= 0) car.boost = Math.max(0, car.boost - dt * 0.42);
 
   let top = maxSpeed;
@@ -106,15 +108,19 @@ export function stepCar(car, input, track, dt) {
     car.airborne = true;
     car.vy = car.speed * 0.3;
   }
+  // Blend toward the neighbouring sample so slopes don't step.
+  const along = Math.max(-1, Math.min(1, ((car.x - p.x) * p.tx + (car.z - p.z) * p.tz) / track.spacing));
+  const next = track.samples[wrapIndex(track, idx + Math.sign(along))];
+  const ground = p.y + (next.y - p.y) * Math.abs(along);
   if (car.airborne) {
     car.vy -= GRAVITY * dt;
     car.y += car.vy * dt;
-    if (car.y <= p.y) {
-      car.y = p.y;
+    if (car.y <= ground) {
+      car.y = ground;
       car.vy = 0;
       car.airborne = false;
     }
   } else {
-    car.y = p.y;
+    car.y = ground;
   }
 }

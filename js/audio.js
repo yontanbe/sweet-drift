@@ -60,6 +60,12 @@ export function createAudio() {
       }
       ctx.resume();
     },
+    suspend() {
+      ctx?.suspend();
+    },
+    resume() {
+      ctx?.resume();
+    },
     toggle() {
       muted = !muted;
       if (master) master.gain.value = muted ? 0 : 0.8;

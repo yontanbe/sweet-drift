@@ -4,6 +4,7 @@ import { formatTime } from './logic/share.js';
 
 export const $ = (id) => document.getElementById(id);
 const STORE = 'sweet-drift-car';
+const BEST = 'sweet-drift-best';
 const ITEM_LABEL = { gum: '🍬 מסטיק', syrup: '🍯 סירופ', shield: '🛡️ מגן' };
 
 // Storage can be blocked or hold junk; neither may break the game.
@@ -21,6 +22,26 @@ function saveCar(car) {
   } catch {
     // Private mode: the car lasts for this visit only.
   }
+}
+
+// Keeps the fastest race and the car that drove it; returns whichever is best now.
+export function recordBest(car, timeMs) {
+  let best = null;
+  try {
+    const raw = JSON.parse(localStorage.getItem(BEST));
+    if (Number.isFinite(raw?.timeMs)) best = { car: sanitizeCar(raw.car), timeMs: raw.timeMs };
+  } catch {
+    // Unreadable record: this race replaces it.
+  }
+  if (!best || timeMs < best.timeMs) {
+    best = { car: { ...car }, timeMs };
+    try {
+      localStorage.setItem(BEST, JSON.stringify(best));
+    } catch {
+      // Private mode: share this race's time.
+    }
+  }
+  return best;
 }
 
 export function setupGarage(car, onChange) {

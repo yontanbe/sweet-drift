@@ -13,7 +13,7 @@ import { animateCar, buildCar, disposeCar } from './render/carModel.js';
 import { createItemViews, createParticles, createShieldBubble } from './render/effects.js';
 import { SPRINKLE_COLORS, candy, mesh } from './render/materials.js';
 import { buildWorld } from './render/world.js';
-import { $, createHud, loadCar, setupGarage, showResults } from './ui.js';
+import { $, createHud, loadCar, recordBest, setupGarage, showResults } from './ui.js';
 
 function fatal(text) {
   $('fatal').hidden = false;
@@ -30,7 +30,10 @@ function createRenderer() {
 }
 
 function start(renderer) {
-  const input = createInput({ onPause: () => setPaused(!paused) });
+  const input = createInput({
+    onPause: () => setPaused(!paused),
+    isActive: () => document.body.dataset.screen === 'race' && !paused,
+  });
   const lite = input.touch;
   renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.25 : 1.75));
   renderer.shadowMap.enabled = !lite;
@@ -104,6 +107,7 @@ function start(renderer) {
   let paused = false;
   let finishTimer = 0;
   let resultsTimer = 0;
+  let best = null;
   let time = 0;
   const camPos = new THREE.Vector3();
 
@@ -168,10 +172,23 @@ function start(renderer) {
     $('paused').hidden = !paused;
     input.clear();
     if (paused) audio.engine(0, false);
+    else audio.unlock();
+  }
+
+  // Physics runs at 60Hz; blend the last two steps so faster screens stay smooth.
+  function pose(c) {
+    const a = Math.min(1, (race.carry || 0) * 60);
+    const p = c.prev || c;
+    return {
+      x: p.x + (c.x - p.x) * a,
+      y: p.y + (c.y - p.y) * a,
+      z: p.z + (c.z - p.z) * a,
+      heading: p.heading + Math.atan2(Math.sin(c.heading - p.heading), Math.cos(c.heading - p.heading)) * a,
+    };
   }
 
   function placeCamera(blend) {
-    const me = race.player;
+    const me = { ...race.player, ...pose(race.player) };
     const dir = me.moveDir + Math.atan2(Math.sin(me.heading - me.moveDir), Math.cos(me.heading - me.moveDir)) * 0.5;
     const fx = Math.sin(dir);
     const fz = Math.cos(dir);
@@ -187,7 +204,8 @@ function start(renderer) {
   }
 
   function handle(event) {
-    const mine = event.car === race.player;
+    // After the finish the player's car drives itself; its bumps are silent.
+    const mine = event.car === race.player && (!race.player.finished || event.type === 'finish');
     if (event.type === 'count') {
       hud.banner(String(event.n));
       audio.play('count');
@@ -216,8 +234,9 @@ function start(renderer) {
     for (const event of stepRace(race, input.read(), dt)) handle(event);
     race.cars.forEach((c, i) => {
       const m = models[i];
-      m.position.set(c.x, c.y, c.z);
-      m.rotation.set(c.airborne ? -c.vy * 0.015 : 0, c.heading - (c.drifting ? c.steer * 0.22 : 0), 0);
+      const at = pose(c);
+      m.position.set(at.x, at.y, at.z);
+      m.rotation.set(c.airborne ? -c.vy * 0.015 : 0, at.heading - (c.drifting ? c.steer * 0.22 : 0), 0);
       m.userData.bubble.visible = c.shield > 0;
       animateCar(m, c, dt);
       const back = [c.x - Math.sin(c.heading) * 2.2, c.y + 0.5, c.z - Math.cos(c.heading) * 2.2];
@@ -235,6 +254,7 @@ function start(renderer) {
     audio.engine(me.speed, !me.finished);
     if (finishTimer > 0 && (finishTimer -= dt) <= 0) {
       showResults(race, challenge);
+      best = recordBest(car, race.player.finishTime * 1000);
       $('share-note').textContent = '';
       resultsTimer = 0;
       document.body.dataset.screen = 'results';
@@ -273,15 +293,15 @@ function start(renderer) {
     $('mute').textContent = audio.toggle() ? '🔇' : '🔊';
   });
   $('share').addEventListener('click', async () => {
-    const url = location.origin + location.pathname + encodeShare(car, race.player.finishTime * 1000);
+    const url = location.origin + location.pathname + encodeShare(best.car, best.timeMs);
     try {
       if (navigator.share && lite) await navigator.share({ title: 'Sweet Drift', text: 'נראה אם תנצחו את הזמן שלי!', url });
       else {
         await navigator.clipboard.writeText(url);
         $('share-note').textContent = 'הקישור הועתק. שלחו אותו לחברים!';
       }
-    } catch {
-      $('share-note').textContent = url;
+    } catch (error) {
+      if (error.name !== 'AbortError') $('share-note').textContent = url;
     }
   });
   addEventListener('hashchange', () => {
@@ -289,7 +309,12 @@ function start(renderer) {
     if (document.body.dataset.screen === 'title') setScreen('title');
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && race && !race.player.finished) setPaused(true);
+    if (document.hidden) {
+      audio.suspend();
+      if (race && !race.player.finished) setPaused(true);
+    } else if (!paused) {
+      audio.resume();
+    }
   });
 
   setupGarage(car, setShowCar);

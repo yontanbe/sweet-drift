@@ -122,7 +122,8 @@ function stepItems(race, dt, events) {
     shot.dist += shot.speed * dt;
     const p = sampleAt(track, shot.dist);
     // Drift toward the nearest rival just ahead.
-    const prey = cars.find((c) => c.id !== shot.owner && Math.abs(((c.dist - shot.dist) % track.length)) < 25);
+    const gap = (c) => (((c.dist - shot.dist) % track.length) + track.length) % track.length;
+    const prey = cars.filter((c) => c.id !== shot.owner && gap(c) < 25).sort((a, b) => gap(a) - gap(b))[0];
     if (prey) shot.lane += Math.sign(prey.lateral - shot.lane) * Math.min(Math.abs(prey.lateral - shot.lane), 14 * dt);
     shot.x = p.x + p.lx * shot.lane;
     shot.y = p.y;
@@ -178,7 +179,8 @@ function tick(race, playerInput, events) {
   if (before < 0) events.push({ type: 'go' });
 
   for (const car of race.cars) {
-    let input = car.ai || car.finished ? aiInput(race, car) : playerInput;
+    const input = car.ai || car.finished ? aiInput(race, car) : playerInput;
+    car.prev = { x: car.x, y: car.y, z: car.z, heading: car.heading };
     const base = car.stats;
     if (car.ai) {
       // Gentle rubber band so the race stays close.
@@ -212,11 +214,12 @@ function tick(race, playerInput, events) {
 export function stepRace(race, playerInput, dt) {
   const events = [];
   race.carry = (race.carry || 0) + Math.min(Math.max(dt, 0), 0.1);
-  let input = playerInput;
+  // A press is latched until a physics step consumes it; fast screens have frames with none.
+  race.pendingItem ||= !!playerInput.useItem;
   while (race.carry >= STEP - 1e-9) {
     race.carry -= STEP;
-    tick(race, input, events);
-    if (input.useItem) input = { ...input, useItem: false };
+    tick(race, { ...playerInput, useItem: race.pendingItem }, events);
+    race.pendingItem = false;
   }
   return events;
 }

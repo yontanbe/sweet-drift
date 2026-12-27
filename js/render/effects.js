@@ -116,9 +116,11 @@ export function createItemViews(scene) {
   };
 }
 
+const bubbleGeometry = new THREE.SphereGeometry(3, 24, 18);
+const bubbleMaterial = new THREE.MeshPhysicalMaterial({ color: 0x8ff0ff, transparent: true, opacity: 0.28, roughness: 0, clearcoat: 1, emissive: 0x2ec5ff, emissiveIntensity: 0.3, depthWrite: false });
+
 export function createShieldBubble() {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 18),
-    new THREE.MeshPhysicalMaterial({ color: 0x8ff0ff, transparent: true, opacity: 0.28, roughness: 0, clearcoat: 1, emissive: 0x2ec5ff, emissiveIntensity: 0.3, depthWrite: false }));
+  const m = new THREE.Mesh(bubbleGeometry, bubbleMaterial);
   m.position.y = 1.2;
   m.visible = false;
   return m;

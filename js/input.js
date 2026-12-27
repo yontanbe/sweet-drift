@@ -8,7 +8,7 @@ const KEYS = {
   KeyE: 'item', Enter: 'item',
 };
 
-export function createInput({ onPause }) {
+export function createInput({ onPause, isActive }) {
   const held = new Set();
   let itemPressed = false;
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -20,9 +20,9 @@ export function createInput({ onPause }) {
   };
 
   addEventListener('keydown', (e) => {
-    if (e.code === 'Escape') onPause();
+    if (e.code === 'Escape' && !e.repeat) onPause();
     const key = KEYS[e.code];
-    if (!key || document.body.dataset.screen !== 'race') return;
+    if (!key || !isActive()) return;
     e.preventDefault();
     press(key);
   });

@@ -54,6 +54,29 @@ test('driving backwards over the start line counts no lap', () => {
   assert.equal(lapOf({ track }, car), 1);
 });
 
+test('an item press survives a frame too short for a physics step', () => {
+  const race = createRace(track, DEFAULT_CAR);
+  for (let i = 0; i < 200; i++) stepRace(race, idle, 1 / 60);
+  race.player.item = 'shield';
+  stepRace(race, { ...idle, useItem: true }, 1 / 240);
+  for (let i = 0; i < 6; i++) stepRace(race, idle, 1 / 240);
+  assert.equal(race.player.item, null);
+  assert.ok(race.player.shield > 0);
+});
+
+test('gum homes on the car ahead, not one behind, across the start line', () => {
+  const race = createRace(track, DEFAULT_CAR);
+  for (let i = 0; i < 200; i++) stepRace(race, idle, 1 / 60);
+  const place = (car, dist, lane) => Object.assign(car, createCar(track, dist, lane, car.stats), { dist });
+  race.cars.forEach((c, i) => place(c, 800 + i * 20, 0));
+  const [behind, ahead] = race.cars;
+  place(behind, track.length - 12, -6);
+  place(ahead, track.length + 15, 6);
+  race.shots.push({ owner: 99, dist: track.length - 2, lane: 0, speed: 0, life: 1, x: 0, y: 0, z: 0 });
+  stepRace(race, idle, 1 / 60);
+  assert.ok(race.shots[0].lane > 0, String(race.shots[0].lane));
+});
+
 test('nothing moves during the countdown', () => {
   const race = createRace(track, DEFAULT_CAR);
   const x = race.cars[0].x;
