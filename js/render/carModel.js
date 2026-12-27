@@ -19,6 +19,11 @@ const chrome = () => once('chrome', () => new THREE.MeshStandardMaterial({ color
 const glass = () => once('glass', () => new THREE.MeshPhysicalMaterial({ color: 0x9fe8ff, roughness: 0.02, clearcoat: 1, transparent: true, opacity: 0.45 }));
 const cane = () => mapped('cane', () => stripeTexture('#ffffff', '#e5383b', 6, 1));
 
+// Metallic candy paint for the big body panels.
+const paint = (color) => once(`paint${color}`, () => new THREE.MeshPhysicalMaterial({
+  color, metalness: 0.35, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.6,
+}));
+
 function box(g, w, h, d, material, x, y, z, r = 0.1) {
   const m = mesh(roundedBox(w, h, d, Math.min(r, w / 2 - 0.001, d / 2 - 0.001)), material, x, y, z);
   g.add(m);
@@ -52,7 +57,7 @@ function profile(g, top, floor, width, material, x = 0, bevel = 0.16) {
 }
 
 function wing(g, color, width, y, z, postFrom) {
-  box(g, width, 0.12, 0.62, candy(color), 0, y, z, 0.06);
+  box(g, width, 0.12, 0.62, paint(color), 0, y, z, 0.06);
   box(g, width, 0.07, 0.24, candy(CREAM), 0, y + 0.16, z - 0.26, 0.03);
   for (const x of [-width / 2, width / 2]) box(g, 0.12, 0.55, 0.8, candy(LICORICE), x, y + 0.02, z, 0.05);
   for (const x of [-width * 0.22, width * 0.22]) box(g, 0.1, y - postFrom, 0.22, chrome(), x, (y + postFrom) / 2, z + 0.08, 0.04);
@@ -100,15 +105,15 @@ function plate(g, number, x, y, z) {
 const BUILDERS = {
   // Open-wheel formula car.
   chocolate(g, color, number) {
-    profile(g, [[-1.8, 0.95], [-1.1, 1.3], [-0.75, 1.42], [-0.5, 0.95], [0.3, 0.92], [1.2, 0.78], [2.45, 0.55]], 0.36, 0.86, candy(color));
+    profile(g, [[-1.8, 0.95], [-1.1, 1.3], [-0.75, 1.42], [-0.5, 0.95], [0.3, 0.92], [1.2, 0.78], [2.45, 0.55]], 0.36, 0.86, paint(color));
     for (const s of [-1, 1]) {
-      profile(g, [[-1.35, 0.72], [-0.7, 0.95], [0.3, 0.88], [0.75, 0.6]], 0.34, 0.6, candy(color), s * 0.68);
+      profile(g, [[-1.35, 0.72], [-0.7, 0.95], [0.3, 0.88], [0.75, 0.6]], 0.34, 0.6, paint(color), s * 0.68);
       for (const z of [-0.75, -0.25, 0.25]) box(g, 0.34, 0.12, 0.36, candy(CHOCOLATE), s * 0.7, 0.98, z, 0.05);
       box(g, 0.12, 0.34, 0.62, candy(LICORICE), s * 1.55, 0.42, 2.3, 0.04);
       tube(g, [[s * 0.35, 0.65, 1.5], [s * 1.15, 0.58, 1.45]], 0.05, chrome());
       tube(g, [[s * 0.35, 0.72, -1.25], [s * 1.1, 0.68, -1.3]], 0.06, chrome());
     }
-    box(g, 3.1, 0.1, 0.55, candy(color), 0, 0.3, 2.32, 0.05);
+    box(g, 3.1, 0.1, 0.55, paint(color), 0, 0.3, 2.32, 0.05);
     box(g, 2.7, 0.08, 0.26, candy(CREAM), 0, 0.45, 2.18, 0.03);
     box(g, 0.2, 0.06, 1.9, candy(CREAM), 0, 0.93, 0.95, 0.03).rotation.x = 0.1;
     wing(g, color, 2.2, 1.68, -2.0, 0.8);
@@ -119,8 +124,8 @@ const BUILDERS = {
   },
   // Hot rod with an exposed candy engine.
   cupcake(g, color, number) {
-    profile(g, [[-2.0, 1.1], [-1.5, 1.45], [-0.95, 1.2], [-0.5, 1.02], [0.2, 0.98]], 0.45, 1.7, candy(color));
-    profile(g, [[0.1, 0.98], [1.0, 0.94], [1.9, 0.86], [2.15, 0.7]], 0.45, 0.95, candy(color));
+    profile(g, [[-2.0, 1.1], [-1.5, 1.45], [-0.95, 1.2], [-0.5, 1.02], [0.2, 0.98]], 0.45, 1.7, paint(color));
+    profile(g, [[0.1, 0.98], [1.0, 0.94], [1.9, 0.86], [2.15, 0.7]], 0.45, 0.95, paint(color));
     for (const z of [0.55, 0.95, 1.35]) {
       for (const s of [-1, 1]) {
         ball(g, 0.19, candy(CREAM), s * 0.24, 1.04, z);
@@ -140,7 +145,7 @@ const BUILDERS = {
   },
   // Rally car built of wafer layers, with a roll cage.
   wafer(g, color, number) {
-    profile(g, [[-2.05, 0.95], [-1.2, 1.08], [0.2, 1.02], [0.9, 0.98], [1.7, 0.86], [2.2, 0.62]], 0.4, 1.9, candy(color));
+    profile(g, [[-2.05, 0.95], [-1.2, 1.08], [0.2, 1.02], [0.9, 0.98], [1.7, 0.86], [2.2, 0.62]], 0.4, 1.9, paint(color));
     for (const y of [0.55, 0.72]) box(g, 1.96, 0.07, 3.9, candy(WAFER, { rough: 0.6 }), 0, y, -0.02, 0.06);
     box(g, 0.34, 0.05, 1.3, candy(CREAM), -0.28, 1.06, 1.1, 0.02).rotation.x = 0.07;
     box(g, 0.34, 0.05, 1.3, candy(CREAM), 0.28, 1.06, 1.1, 0.02).rotation.x = 0.07;
@@ -160,10 +165,10 @@ const BUILDERS = {
   },
   // Sleek glossy sports car.
   gum(g, color, number) {
-    profile(g, [[-2.15, 1.05], [-1.5, 1.14], [-0.8, 0.94], [0.2, 0.86], [1.0, 0.84], [1.8, 0.66], [2.35, 0.46]], 0.34, 1.75, candy(color, { rough: 0.12 }), 0, 0.3);
+    profile(g, [[-2.15, 1.05], [-1.5, 1.14], [-0.8, 0.94], [0.2, 0.86], [1.0, 0.84], [1.8, 0.66], [2.35, 0.46]], 0.34, 1.75, paint(color), 0, 0.3);
     for (const s of [-1, 1]) {
-      profile(g, [[0.6, 0.6], [1.0, 1.06], [1.45, 1.14], [1.9, 0.9], [2.2, 0.55]], 0.5, 0.5, candy(color, { rough: 0.12 }), s * 0.92, 0.18);
-      profile(g, [[-2.05, 0.8], [-1.75, 1.22], [-1.25, 1.34], [-0.75, 1.1], [-0.5, 0.65]], 0.5, 0.55, candy(color, { rough: 0.12 }), s * 0.92, 0.18);
+      profile(g, [[0.6, 0.6], [1.0, 1.06], [1.45, 1.14], [1.9, 0.9], [2.2, 0.55]], 0.5, 0.5, paint(color), s * 0.92, 0.18);
+      profile(g, [[-2.05, 0.8], [-1.75, 1.22], [-1.25, 1.34], [-0.75, 1.1], [-0.5, 0.65]], 0.5, 0.55, paint(color), s * 0.92, 0.18);
       box(g, 0.06, 0.04, 1.0, chrome(), s * 1.12, 0.68, 0.1, 0.02);
       exhaust(g, s * 0.5, 0.55, -2.2);
       ball(g, 0.14, candy(color), s * 1.02, 1.15, 0.62);
@@ -201,12 +206,12 @@ const BUILDERS = {
   licorice(g, color, number) {
     profile(g, [[-2.3, 0.82], [-1.2, 0.86], [0.2, 0.72], [1.4, 0.62], [2.45, 0.42]], 0.3, 1.6, candy(LICORICE), 0, 0.2);
     for (const s of [-1, 1]) {
-      profile(g, [[-2.3, 0.86], [-1.7, 1.2], [-1.15, 1.26], [-0.55, 0.86], [0.3, 0.7], [0.95, 1.02], [1.45, 1.1], [1.95, 0.84], [2.4, 0.46]], 0.3, 0.62, candy(color), s * 1.06, 0.2);
+      profile(g, [[-2.3, 0.86], [-1.7, 1.2], [-1.15, 1.26], [-0.55, 0.86], [0.3, 0.7], [0.95, 1.02], [1.45, 1.1], [1.95, 0.84], [2.4, 0.46]], 0.3, 0.62, paint(color), s * 1.06, 0.2);
       box(g, 0.05, 0.06, 2.6, candy(CREAM), s * 1.39, 0.52, -0.1, 0.02);
       headlights(g, 1.06, 0.66, 2.22, 0.13);
       exhaust(g, s * 0.4, 0.55, -2.35);
     }
-    profile(g, [[-2.1, 0.9], [-1.5, 1.45], [-0.95, 1.6], [-0.65, 0.95]], 0.7, 0.3, candy(color), 0, 0.08);
+    profile(g, [[-2.1, 0.9], [-1.5, 1.45], [-0.95, 1.6], [-0.65, 0.95]], 0.7, 0.3, paint(color), 0, 0.08);
     box(g, 2.9, 0.08, 0.4, candy(color), 0, 0.3, 2.3, 0.04);
     wing(g, color, 2.9, 1.5, -2.1, 0.9);
     plate(g, number, 1.4, 0.75, -0.1);

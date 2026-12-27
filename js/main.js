@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
 import { createRace, stepRace } from './logic/race.js';
@@ -12,6 +13,8 @@ import { createTrack } from './logic/track.js';
 import { animateCar, buildCar, disposeCar } from './render/carModel.js';
 import { createItemViews, createParticles, createShieldBubble } from './render/effects.js';
 import { SPRINKLE_COLORS, candy, mesh } from './render/materials.js';
+import { buildSpectacle } from './render/spectacle.js';
+import { GradeShader, createFlames, createSkidMarks, createStreaks, flicker } from './render/speed.js';
 import { buildWorld } from './render/world.js';
 import { $, createHud, loadCar, recordBest, setupGarage, showResults } from './ui.js';
 
@@ -63,6 +66,10 @@ function start(renderer) {
   const world = makeScene();
   const scenery = buildWorld(world.scene, track);
   const particles = createParticles(world.scene);
+  const spectacle = buildSpectacle(world.scene, track);
+  const skids = createSkidMarks(world.scene);
+  const streaks = createStreaks($('streaks'));
+  let shake = 0;
   const items = createItemViews(world.scene);
 
   // Showroom: a layered cake podium for the title and garage screens.
@@ -87,6 +94,7 @@ function start(renderer) {
     composer.addPass(renderPass);
     composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.22, 0.45, 1.05));
     composer.addPass(new OutputPass());
+    composer.addPass(new ShaderPass(GradeShader));
   }
   function resize() {
     renderer.setSize(innerWidth, innerHeight, false);
@@ -142,6 +150,7 @@ function start(renderer) {
     paused = false;
     $('paused').hidden = true;
     audio.engine(0, false);
+    streaks(0);
   }
 
   function startRace() {
@@ -154,11 +163,15 @@ function start(renderer) {
       const bubble = createShieldBubble();
       m.add(bubble);
       m.userData.bubble = bubble;
+      m.userData.flames = createFlames();
+      m.add(m.userData.flames);
       world.scene.add(m);
       return m;
     });
     items.reset(race);
     particles.clear();
+    skids.clear();
+    shake = 0;
     input.clear();
     finishTimer = 0;
     hud.banner('3', 1);
@@ -195,6 +208,7 @@ function start(renderer) {
     const want = new THREE.Vector3(me.x - fx * 11, me.y + 5.2, me.z - fz * 11);
     camPos.lerp(want, blend);
     camera.position.copy(camPos);
+    if (shake > 0) camera.position.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(shake));
     camera.lookAt(me.x + fx * 7, me.y + 1.6, me.z + fz * 7);
     const portrait = camera.aspect < 1 ? 14 : 0;
     const fov = 60 + portrait + Math.min(1, Math.abs(me.speed) / 45) * 8 + (me.boosting ? 10 : 0);
@@ -224,6 +238,7 @@ function start(renderer) {
       audio.play('lap');
     } else if (mine && (event.type === 'hit' || event.type === 'slip')) {
       hud.banner(event.type === 'hit' ? 'אאוץ׳!' : 'מחליקים!', 0.9);
+      shake = 1.2;
       audio.play('hit');
     } else if (mine && (event.type === 'pickup' || event.type === 'use')) {
       audio.play(event.type);
@@ -239,6 +254,12 @@ function start(renderer) {
       m.rotation.set(c.airborne ? -c.vy * 0.015 : 0, at.heading - (c.drifting ? c.steer * 0.22 : 0), 0);
       m.userData.bubble.visible = c.shield > 0;
       animateCar(m, c, dt);
+      flicker(m.userData.flames, c.boosting, time + i);
+      if (c.drifting) {
+        for (const s of [-1.2, 1.2]) {
+          skids.add(at.x + Math.cos(c.heading) * s - Math.sin(c.heading) * 1.4, at.y, at.z - Math.sin(c.heading) * s - Math.cos(c.heading) * 1.4, c.moveDir);
+        }
+      }
       const back = [c.x - Math.sin(c.heading) * 2.2, c.y + 0.5, c.z - Math.cos(c.heading) * 2.2];
       if (c.drifting) particles.emit(...back, { count: 2, hex: c.boost > 0.6 ? 0xff4f9a : 0x5fe0ff, spread: 5, ttl: 0.35 });
       if (c.boosting) particles.emit(...back, { count: 4, spread: 3, ttl: 0.5 });
@@ -247,6 +268,10 @@ function start(renderer) {
     items.update(race, time);
     particles.update(dt);
     hud.update(race, dt);
+    spectacle.update(time, race.time);
+    shake = Math.max(0, shake - dt * 2.5);
+    const fast = race.player.speed / race.player.stats.maxSpeed;
+    streaks(race.player.finished ? 0 : race.player.boosting ? 1 : Math.max(0, (fast - 0.82) * 2));
     placeCamera(1 - Math.exp(-7 * dt));
     const me = race.player;
     world.sun.position.set(me.x + 40, me.y + 60, me.z + 30);

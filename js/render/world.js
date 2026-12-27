@@ -105,7 +105,7 @@ function terrain(track, river) {
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const colors = [];
-  const palette = [0xfff0f6, 0xffc2dc, 0xb9f2d0, 0xe3ccff].map((c) => new THREE.Color(c));
+  const palette = [0xffd3e8, 0xff9ecb, 0x8fe8b8, 0xcfa8ff].map((c) => new THREE.Color(c));
   const color = new THREE.Color();
   const coarse = track.samples.filter((_, i) => i % 3 === 0);
   for (let i = 0; i < pos.count; i++) {
@@ -136,7 +136,26 @@ function terrain(track, river) {
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+  const frosting = canvasTexture(512, 512, (g, w, h) => {
+    const r = makeRandom(99);
+    g.fillStyle = '#f4f4f4';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,255,255,.8)' : 'rgba(190,150,180,.18)';
+      g.beginPath();
+      g.arc(r() * w, r() * h, 3 + r() * 16, 0, 6.3);
+      g.fill();
+    }
+    for (let i = 0; i < 130; i++) {
+      g.fillStyle = `#${SPRINKLE_COLORS[i % 5].toString(16).padStart(6, '0')}`;
+      g.save();
+      g.translate(r() * w, r() * h);
+      g.rotate(r() * 6.3);
+      g.fillRect(-6, -2, 12, 4);
+      g.restore();
+    }
+  }, 34, 34);
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: frosting, roughness: 0.75 }));
   m.receiveShadow = true;
   return m;
 }
@@ -233,7 +252,8 @@ export function buildWorld(scene, track) {
   scene.add(fizz);
 
   // Scenery scattered beside the road, never on it.
-  const clear = (x, z, r) => track.samples.every((p, i) => i % 4 || (p.x - x) ** 2 + (p.z - z) ** 2 > r * r)
+  const gate0 = track.samples[0];
+  const clear = (x, z, r) => Math.hypot(x - gate0.x, z - gate0.z) > 48 && track.samples.every((p, i) => i % 4 || (p.x - x) ** 2 + (p.z - z) ** 2 > r * r)
     && segDistance(x, z, river[0], river[1]) > 68;
   const scatter = (count, minOff, maxOff, zone = [0, 1]) => {
     const out = [];
