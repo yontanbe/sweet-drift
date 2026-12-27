@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BODIES, WHEELS, DEFAULT_CAR, sanitizeCar, statsFor } from '../js/logic/parts.js';
+import { createTrack } from '../js/logic/track.js';
+import { createCar, stepCar } from '../js/logic/car.js';
+import { LAPS, createRace, lapOf, standings, stepRace } from '../js/logic/race.js';
+import { decodeShare, encodeShare, formatTime } from '../js/logic/share.js';
+
+const track = createTrack();
+const idle = { throttle: false, brake: false, steer: 0, drift: false, boost: false };
+
+test('every part is balanced', () => {
+  for (const part of [...BODIES, ...WHEELS]) assert.equal(part.pts.reduce((a, b) => a + b), 0, part.id);
+});
+
+test('bad stored car falls back to defaults', () => {
+  for (const bad of [null, undefined, 'x', 7, { body: 99, wheels: -1, color: 1.5 }]) {
+    assert.deepEqual(sanitizeCar(bad), { ...DEFAULT_CAR });
+  }
+});
+
+test('share link round trips and rejects junk', () => {
+  const car = { body: 3, wheels: 2, topper: 1, color: 8, sprinkles: 0 };
+  assert.deepEqual(decodeShare(encodeShare(car, 187654.4)), { car, timeMs: 187654 });
+  for (const bad of ['', '#', '#c=9.0.0.0.0&t=100000', '#c=0.0.0.0.0&t=1', '#c=<script>&t=100000', '#c=0.0.0&t=100000']) {
+    assert.equal(decodeShare(bad), null, bad);
+  }
+});
+
+test('time format', () => {
+  assert.equal(formatTime(0), '0:00.00');
+  assert.equal(formatTime(65.239), '1:05.24');
+});
+
+test('track is about a minute long', () => {
+  assert.ok(track.length > 1800 && track.length < 2800, String(track.length));
+});
+
+test('a huge frame time cannot teleport a car', () => {
+  const race = createRace(track, DEFAULT_CAR);
+  for (let i = 0; i < 400; i++) stepRace(race, { ...idle, throttle: true }, 1 / 60);
+  const { x, z, dist } = race.player;
+  stepRace(race, { ...idle, throttle: true }, 30);
+  assert.ok(Math.hypot(race.player.x - x, race.player.z - z) < 8);
+  assert.ok(race.player.dist - dist < 8);
+});
+
+test('driving backwards over the start line counts no lap', () => {
+  const car = createCar(track, 5, 0, statsFor(DEFAULT_CAR));
+  car.heading += Math.PI;
+  car.moveDir = car.heading;
+  for (let i = 0; i < 90; i++) stepCar(car, { ...idle, throttle: true }, track, 1 / 60);
+  assert.ok(car.dist < 0, String(car.dist));
+  assert.equal(lapOf({ track }, car), 1);
+});
+
+test('nothing moves during the countdown', () => {
+  const race = createRace(track, DEFAULT_CAR);
+  const x = race.cars[0].x;
+  const events = [];
+  for (let i = 0; i < 170; i++) events.push(...stepRace(race, { ...idle, throttle: true }, 1 / 60));
+  assert.equal(race.cars[0].x, x);
+  assert.deepEqual(events.map((e) => e.n), [2, 1]);
+});
+
+test('rivals finish a full race in a sensible time', () => {
+  let seed = 1;
+  const race = createRace(track, DEFAULT_CAR, { random: () => ((seed = (seed * 16807) % 2147483647) / 2147483647) });
+  for (let i = 0; i < 60 * 330; i++) stepRace(race, idle, 1 / 60);
+  const rivals = race.cars.filter((c) => c.ai);
+  for (const car of rivals) {
+    assert.ok(car.finished, `${car.name} stuck at ${Math.round(car.dist)} of ${Math.round(LAPS * track.length)}`);
+    assert.ok(car.finishTime > 120 && car.finishTime < 280, `${car.name} ${car.finishTime}`);
+  }
+  assert.equal(standings(race).at(-1), race.player);
+});
