@@ -6,6 +6,11 @@ export const BODIES = [
   { id: 'gum', name: 'ספורט מסטיק', pts: [-1, -1, 2] },
   { id: 'jelly', name: 'באגי ג׳לי', pts: [-1, 1, 0] },
   { id: 'licorice', name: 'לה־מאן ליקריץ', pts: [1, 0, -1] },
+  { id: 'muscle', name: 'מאסל שוקו־צ׳ילי', pts: [1, 0, -1] },
+  { id: 'monster', name: 'מפלצת דונאט', pts: [-1, 0, 1] },
+  { id: 'icecream', name: 'משאית גלידה', pts: [0, -1, 1] },
+  { id: 'rocket', name: 'רקטת סודה', pts: [2, -1, -1] },
+  { id: 'tank', name: 'טנק מרשמלו', pts: [-2, 1, 1] },
 ];
 
 export const WHEELS = [
@@ -24,11 +29,29 @@ export const TOPPERS = [
 
 export const FACES = ['נחוש', 'שמח', 'ערמומי', 'רגוע', 'נדהם'];
 
+// cooldown: seconds between shots; cost: share of the ammo meter; hit: [stun seconds, speed kept].
+export const WEAPONS = [
+  { id: 'gumgun', name: 'מקלע מסטיק', cooldown: 0.14, cost: 0.055, speed: 55, hit: [0.3, 0.8], spread: [0] },
+  { id: 'jawbreaker', name: 'תותח סוכרייה', cooldown: 0.9, cost: 0.34, speed: 48, hit: [1.1, 0.4], spread: [0] },
+  { id: 'popcorn', name: 'רובה פופקורן', cooldown: 0.55, cost: 0.2, speed: 50, hit: [0.35, 0.75], spread: [-9, 0, 9] },
+  { id: 'rocket', name: 'טילי לקקן', cooldown: 0.75, cost: 0.3, speed: 42, hit: [0.8, 0.5], spread: [0], homing: true },
+];
+
+export const DECOR = [
+  { id: 'none', name: 'בלי' },
+  { id: 'gummies', name: 'דובוני גומי' },
+  { id: 'donuts', name: 'מגדל דונאטס' },
+  { id: 'lollies', name: 'סוכריות על מקל' },
+  { id: 'scoops', name: 'כדורי גלידה' },
+  { id: 'marsh', name: 'מרשמלו' },
+  { id: 'spikes', name: 'קוצי סוכר' },
+];
+
 export const COLORS = [
   0xff4f9a, 0x8a4fff, 0x2ec5ff, 0x3ddc97, 0xffd23f, 0xff7a2f, 0xe5383b, 0xfff1e6, 0x7b3f20,
 ];
 
-export const DEFAULT_CAR = Object.freeze({ body: 0, wheels: 0, topper: 0, color: 0, sprinkles: 1, face: 0 });
+export const DEFAULT_CAR = Object.freeze({ body: 0, wheels: 0, topper: 0, color: 0, sprinkles: 1, face: 0, weapon: 0, decor: 0 });
 
 const LIMITS = {
   body: BODIES.length,
@@ -37,6 +60,8 @@ const LIMITS = {
   color: COLORS.length,
   sprinkles: 2,
   face: FACES.length,
+  weapon: WEAPONS.length,
+  decor: DECOR.length,
 };
 
 export function sanitizeCar(obj) {
@@ -52,8 +77,8 @@ export function statsFor(car) {
   const a = BODIES[car.body].pts;
   const b = WHEELS[car.wheels].pts;
   return {
-    maxSpeed: 40 + (a[0] + b[0]) * 1.4,
-    accel: 22 + (a[1] + b[1]) * 2.5,
+    maxSpeed: 49 + (a[0] + b[0]) * 1.5,
+    accel: 30 + (a[1] + b[1]) * 3,
     grip: 6 + (a[2] + b[2]) * 0.9,
   };
 }

@@ -31,8 +31,10 @@ export function createAudio() {
     while (next < ctx.currentTime + 0.3) {
       const n = MELODY[step % MELODY.length];
       if (n) tone(hz(n), next, 0.17, 'triangle', 0.07);
+      if (step % 2 === 0) tone(150, next, 0.11, 'sine', 0.3, 45); // kick
+      if (step % 4 === 2) tone(2400, next, 0.05, 'square', 0.03, 900); // snare tick
       if (step % 2 === 0) tone(hz(BASS[Math.floor(step / 4) % BASS.length] + (step % 4 ? 12 : 0)), next, 0.2, 'sine', 0.14);
-      next += 0.19;
+      next += 0.135;
       step++;
     }
   }
@@ -82,6 +84,7 @@ export function createAudio() {
       const notes = {
         count: () => tone(440, t, 0.25, 'square', 0.12),
         go: () => tone(880, t, 0.5, 'square', 0.14),
+        fire: () => tone(820, t, 0.09, 'square', 0.07, 180),
         pickup: () => [76, 83, 88].forEach((n, i) => tone(hz(n), t + i * 0.06, 0.12, 'square', 0.08)),
         use: () => tone(300, t, 0.25, 'sawtooth', 0.12, 900),
         hit: () => tone(400, t, 0.45, 'sawtooth', 0.18, 60),

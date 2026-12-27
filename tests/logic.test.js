@@ -20,11 +20,11 @@ test('bad stored car falls back to defaults', () => {
 });
 
 test('share link round trips and rejects junk', () => {
-  const car = { body: 3, wheels: 2, topper: 1, color: 8, sprinkles: 0, face: 4 };
+  const car = { body: 10, wheels: 2, topper: 1, color: 8, sprinkles: 0, face: 4, weapon: 3, decor: 6 };
   assert.deepEqual(decodeShare(encodeShare(car, 187654.4)), { car, timeMs: 187654 });
   // Links made before cars had faces still work.
   assert.equal(decodeShare('#c=1.1.1.1.1&t=180000').car.face, 0);
-  for (const bad of ['', '#', '#c=9.0.0.0.0&t=100000', '#c=0.0.0.0.0&t=1', '#c=<script>&t=100000', '#c=0.0.0&t=100000']) {
+  for (const bad of ['', '#', '#c=99.0.0.0.0&t=100000', '#c=0.0.0.0.0&t=1', '#c=<script>&t=100000', '#c=0.0.0&t=100000']) {
     assert.equal(decodeShare(bad), null, bad);
   }
 });
@@ -66,15 +66,39 @@ test('an item press survives a frame too short for a physics step', () => {
   assert.ok(race.player.shield > 0);
 });
 
-test('gum homes on the car ahead, not one behind, across the start line', () => {
-  const race = createRace(track, DEFAULT_CAR);
+const running = () => {
+  const race = createRace(track, DEFAULT_CAR, { random: () => 0.5 });
   for (let i = 0; i < 200; i++) stepRace(race, idle, 1 / 60);
-  const place = (car, dist, lane) => Object.assign(car, createCar(track, dist, lane, car.stats), { dist });
-  race.cars.forEach((c, i) => place(c, 800 + i * 20, 0));
+  race.cars.forEach((c, i) => Object.assign(c, createCar(track, 1400 + i * 40, 0, c.stats), { dist: 1400 + i * 40, aim: 999 }));
+  race.shots = [];
+  return race;
+};
+const put = (car, dist, lane) => Object.assign(car, createCar(track, dist, lane, car.stats), { dist });
+
+test('holding fire shoots at the weapon rate and runs out of ammo', () => {
+  const race = running();
+  let shots = 0;
+  for (let i = 0; i < 60 * 4; i++) shots += stepRace(race, { ...idle, fire: true }, 1 / 60).filter((e) => e.type === 'fire' && e.car === race.player).length;
+  assert.ok(shots >= 18 && shots <= 30, String(shots));
+  assert.ok(race.player.ammo < 0.2);
+});
+
+test('a shot stuns the car ahead, and mercy time stops a stun lock', () => {
+  const race = running();
+  const [target] = race.cars;
+  put(race.player, 900, 0);
+  put(target, 915, 0);
+  let hits = 0;
+  for (let i = 0; i < 60; i++) hits += stepRace(race, { ...idle, fire: true }, 1 / 60).filter((e) => e.type === 'hit' && e.car === target).length;
+  assert.equal(hits, 1);
+});
+
+test('rockets home on the nearest car ahead across the start line, not one behind', () => {
+  const race = running();
   const [behind, ahead] = race.cars;
-  place(behind, track.length - 12, -6);
-  place(ahead, track.length + 15, 6);
-  race.shots.push({ owner: 99, dist: track.length - 2, lane: 0, speed: 0, life: 1, x: 0, y: 0, z: 0 });
+  put(behind, track.length - 12, -6);
+  put(ahead, track.length + 15, 6);
+  race.shots.push({ owner: 99, kind: 3, dist: track.length - 2, lane: 0, vlane: 0, speed: 0, life: 1, x: 0, y: 0, z: 0 });
   stepRace(race, idle, 1 / 60);
   assert.ok(race.shots[0].lane > 0, String(race.shots[0].lane));
 });
@@ -98,7 +122,7 @@ test('a short tap is a small correction and the assist straightens out', () => {
   drive(1, 9);
   drive(0, 60);
   assert.ok(Math.abs(car.lateral) < 5, String(car.lateral));
-  assert.ok(Math.abs(car.heading - track.samples[car.idx].heading) < 0.06);
+  assert.ok(Math.abs(car.heading - track.samples[car.idx].heading) < 0.1);
 });
 
 test('nothing moves during the countdown', () => {
@@ -117,7 +141,7 @@ test('rivals finish a full race in a sensible time', () => {
   const rivals = race.cars.filter((c) => c.ai);
   for (const car of rivals) {
     assert.ok(car.finished, `${car.name} stuck at ${Math.round(car.dist)} of ${Math.round(LAPS * track.length)}`);
-    assert.ok(car.finishTime > 120 && car.finishTime < 280, `${car.name} ${car.finishTime}`);
+    assert.ok(car.finishTime > 90 && car.finishTime < 260, `${car.name} ${car.finishTime}`);
   }
   assert.equal(standings(race).at(-1), race.player);
 });

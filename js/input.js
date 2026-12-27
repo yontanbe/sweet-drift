@@ -6,6 +6,7 @@ const KEYS = {
   Space: 'drift',
   ShiftLeft: 'boost', ShiftRight: 'boost',
   KeyE: 'item', Enter: 'item',
+  KeyF: 'fire', KeyX: 'fire', ControlLeft: 'fire', ControlRight: 'fire',
 };
 
 export function createInput({ onPause, isActive }) {
@@ -55,6 +56,7 @@ export function createInput({ onPause, isActive }) {
         steer: (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0),
         drift: held.has('drift'),
         boost: held.has('boost'),
+        fire: held.has('fire'),
         useItem,
       };
     },

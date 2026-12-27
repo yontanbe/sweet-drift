@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sampleAt } from '../logic/track.js';
 import { SPRINKLE_COLORS, candy, canvasTexture, mesh, roundedBox } from './materials.js';
 
 const MAX = 700;
@@ -19,7 +20,7 @@ export function createParticles(scene) {
     g.fillStyle = grad;
     g.fillRect(0, 0, 64, 64);
   });
-  const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.55, map: dot, vertexColors: true, transparent: true, depthWrite: false }));
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.34, map: dot, vertexColors: true, transparent: true, depthWrite: false }));
   points.frustumCulled = false;
   scene.add(points);
   let next = 0;
@@ -70,7 +71,13 @@ export function createItemViews(scene) {
   const boxGeo = roundedBox(2, 2, 2, 0.4);
   const boxMat = new THREE.MeshPhysicalMaterial({ color: 0xff5fb0, transparent: true, opacity: 0.6, roughness: 0.05, clearcoat: 1, emissive: 0xff2f90, emissiveIntensity: 0.5 });
   const markMat = new THREE.SpriteMaterial({ map: mark });
-  const shotGeo = new THREE.SphereGeometry(1, 18, 14);
+  const shotGeos = [
+    new THREE.CapsuleGeometry(0.3, 0.9, 4, 10).rotateX(Math.PI / 2),
+    new THREE.SphereGeometry(0.95, 18, 14),
+    new THREE.IcosahedronGeometry(0.45, 0),
+    new THREE.ConeGeometry(0.45, 1.8, 12).rotateX(Math.PI / 2),
+  ];
+  const shotMats = [0xff2fc0, 0x2ec5ff, 0xffe27a, 0xff7a2f].map((c) => candy(c, { emissive: c, glow: 1.3 }));
   const puddleGeo = new THREE.CircleGeometry(2.6, 24).rotateX(-Math.PI / 2);
   const puddleMat = new THREE.MeshPhysicalMaterial({ color: 0xd98a00, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.9 });
   let boxes = [];
@@ -108,8 +115,16 @@ export function createItemViews(scene) {
         boxes[i].children[0].rotation.set(time, time * 1.3, 0);
         boxes[i].position.y = b.y + 1.6 + Math.sin(time * 3 + i) * 0.25;
       });
-      sync(pools.shots, race.shots, () => mesh(shotGeo, candy(0xff4fd0, { emissive: 0xff1fb0, glow: 0.8 })));
-      for (const m of pools.shots) if (m.visible) m.position.y += 1.2;
+      sync(pools.shots, race.shots, () => new THREE.Mesh(shotGeos[0], shotMats[0]));
+      pools.shots.forEach((m, i) => {
+        if (!m.visible) return;
+        const shot = race.shots[i];
+        m.geometry = shotGeos[shot.kind];
+        m.material = shotMats[shot.kind];
+        m.position.y += 1.2;
+        const p = sampleAt(race.track, shot.dist);
+        m.rotation.set(shot.kind === 2 ? time * 9 : 0, p.heading, 0);
+      });
       sync(pools.puddles, race.puddles, () => new THREE.Mesh(puddleGeo, puddleMat));
       for (const m of pools.puddles) if (m.visible) m.position.y += 0.1;
     },

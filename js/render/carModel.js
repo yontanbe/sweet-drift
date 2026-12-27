@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BODIES, COLORS, TOPPERS, WHEELS } from '../logic/parts.js';
+import { BODIES, COLORS, DECOR, TOPPERS, WEAPONS, WHEELS } from '../logic/parts.js';
 import { buildFace } from './face.js';
 import { SPRINKLE_COLORS, candy, canvasTexture, mesh, roundedBox, stripeTexture, swirlTexture } from './materials.js';
 
@@ -121,7 +121,7 @@ const BUILDERS = {
     exhaust(g, -0.2, 0.62, -1.95);
     exhaust(g, 0.2, 0.62, -1.95);
     plate(g, number, 1.0, 0.64, -0.3);
-    return { front: [1.42, 1.45, 0.58, 0.48], rear: [1.4, -1.3, 0.74, 0.68], seat: [0.62, -0.2], nose: [0.55, 2.5], deck: [1.3, -1.15] };
+    return { front: [1.42, 1.45, 0.58, 0.48], rear: [1.4, -1.3, 0.74, 0.68], seat: [0.62, -0.2], nose: [0.55, 2.5], gun: [1.02, 1.05, 0.1], deck: [1.3, -1.15] };
   },
   // Hot rod with an exposed candy engine.
   cupcake(g, color, number) {
@@ -142,7 +142,7 @@ const BUILDERS = {
     for (let x = -0.36; x <= 0.37; x += 0.18) box(g, 0.07, 0.6, 0.08, candy(LICORICE), x, 0.72, 2.28, 0.02);
     headlights(g, 0.72, 0.8, 1.95, 0.2);
     plate(g, number, 0.87, 0.85, -0.9);
-    return { front: [1.15, 1.6, 0.5, 0.36], rear: [1.38, -1.25, 0.86, 0.76], seat: [0.72, -0.55], nose: [0.66, 2.34], deck: [1.4, -1.6] };
+    return { front: [1.15, 1.6, 0.5, 0.36], rear: [1.38, -1.25, 0.86, 0.76], seat: [0.72, -0.55], nose: [0.66, 2.34], gun: [1.1, 1.25, -0.4], deck: [1.4, -1.6] };
   },
   // Rally car built of wafer layers, with a roll cage.
   wafer(g, color, number) {
@@ -162,7 +162,7 @@ const BUILDERS = {
     for (const x of [-0.6, -0.2, 0.2, 0.6]) ball(g, 0.14, candy(0xfff6c0, { emissive: 0xffe680, glow: 0.9 }), x, 0.82, 2.22);
     wing(g, color, 2.1, 1.55, -1.95, 0.95);
     plate(g, number, 0.97, 0.8, -0.3);
-    return { front: [1.2, 1.4, 0.66, 0.5], rear: [1.22, -1.35, 0.66, 0.54], seat: [0.68, -0.45], nose: [0.52, 2.4], deck: [1.05, -1.55] };
+    return { front: [1.2, 1.4, 0.66, 0.5], rear: [1.22, -1.35, 0.66, 0.54], seat: [0.68, -0.45], nose: [0.52, 2.4], gun: [1.12, 1.25, -0.2], deck: [1.05, -1.55] };
   },
   // Sleek glossy sports car.
   gum(g, color, number) {
@@ -181,7 +181,7 @@ const BUILDERS = {
     headlights(g, 0.66, 0.66, 1.98, 0.15);
     wing(g, color, 2.15, 1.48, -1.98, 1.05);
     plate(g, number, 1.2, 0.76, -0.1);
-    return { front: [1.22, 1.35, 0.62, 0.46], rear: [1.25, -1.3, 0.7, 0.6], seat: [0.55, -0.45], nose: [0.56, 2.38], deck: [1.15, -1.45] };
+    return { front: [1.22, 1.35, 0.62, 0.46], rear: [1.25, -1.3, 0.7, 0.6], seat: [0.55, -0.45], nose: [0.56, 2.38], gun: [1.1, 1.2, -0.3], deck: [1.15, -1.45] };
   },
   // Tube-frame buggy with jelly panels.
   jelly(g, color, number) {
@@ -201,7 +201,7 @@ const BUILDERS = {
     for (const x of [-0.38, 0, 0.38]) ball(g, 0.15, candy(0xfff6c0, { emissive: 0xffe680, glow: 0.9 }), x, 2.14, -0.3);
     headlights(g, 0.45, 0.98, 1.85, 0.13);
     plate(g, number, 0.9, 0.95, -0.1);
-    return { front: [1.35, 1.4, 0.76, 0.54], rear: [1.38, -1.3, 0.82, 0.66], seat: [0.75, -0.25], nose: [0.72, 2.36], deck: [1.32, -1.35] };
+    return { front: [1.35, 1.4, 0.76, 0.54], rear: [1.38, -1.3, 0.82, 0.66], seat: [0.75, -0.25], nose: [0.72, 2.36], gun: [1.05, 1.3, -0.1], deck: [1.32, -1.35] };
   },
   // Low, wide endurance prototype.
   licorice(g, color, number) {
@@ -216,9 +216,169 @@ const BUILDERS = {
     box(g, 2.9, 0.08, 0.4, candy(color), 0, 0.3, 2.3, 0.04);
     wing(g, color, 2.9, 1.5, -2.1, 0.9);
     plate(g, number, 1.4, 0.75, -0.1);
-    return { front: [1.15, 1.4, 0.55, 0.46], rear: [1.15, -1.45, 0.64, 0.6], seat: [0.42, -0.2], nose: [0.42, 2.52], deck: [1.3, -1.2] };
+    return { front: [1.15, 1.4, 0.55, 0.46], rear: [1.15, -1.45, 0.64, 0.6], seat: [0.42, -0.2], nose: [0.42, 2.52], gun: [1.12, 1.2, -0.1], deck: [1.3, -1.2] };
+  },
+  // Long-hood muscle car with a blower sticking out.
+  muscle(g, color, number) {
+    profile(g, [[-2.25, 1.12], [-1.4, 1.22], [-0.7, 1.0], [0.2, 0.98], [1.6, 1.0], [2.4, 0.9]], 0.42, 1.95, paint(color), 0, 0.14);
+    for (const x of [-0.3, 0.3]) box(g, 0.26, 0.04, 1.9, candy(CREAM), x, 1.03, 1.35, 0.02);
+    box(g, 0.8, 0.34, 0.95, chrome(), 0, 1.18, 1.35, 0.12);
+    box(g, 0.62, 0.3, 0.5, candy(LICORICE), 0, 1.46, 1.35, 0.1);
+    for (const x of [-0.2, 0.2]) ball(g, 0.14, candy(0xd90429, { rough: 0.05 }), x, 1.68, 1.35);
+    for (const s of [-1, 1]) {
+      for (const z of [0.5, 0.15, -0.2]) tube(g, [[s * 0.92, 0.82, z], [s * 1.2, 0.7, z - 0.05], [s * 1.2, 0.5, z - 0.6]], 0.09, chrome());
+      exhaust(g, s * 0.7, 0.55, -2.35, 0.55);
+    }
+    box(g, 2.1, 0.3, 0.3, chrome(), 0, 0.5, 2.38, 0.1);
+    headlights(g, 0.68, 0.82, 2.3, 0.17);
+    wing(g, color, 2.2, 1.62, -2.05, 1.15);
+    plate(g, number, 1.0, 0.82, -0.3);
+    return { front: [1.22, 1.55, 0.58, 0.5], rear: [1.32, -1.35, 0.82, 0.8], seat: [0.7, -0.55], deck: [1.2, -1.55], nose: [0.55, 2.55], gun: [1.12, 1.2, 0.1] };
+  },
+  // Lifted monster truck on giant wheels.
+  monster(g, color, number) {
+    profile(g, [[-1.85, 1.95], [-1.0, 2.0], [0.4, 1.92], [1.3, 1.9], [1.95, 1.7]], 1.3, 1.9, paint(color), 0, 0.2);
+    box(g, 1.2, 0.3, 3.0, candy(LICORICE), 0, 1.15, 0, 0.1);
+    for (const s of [-1, 1]) {
+      for (const z of [1.45, -1.4]) {
+        tube(g, [[s * 0.4, 1.4, z * 0.6], [s * 1.0, 1.1, z]], 0.13, candy(0xffd23f));
+        tube(g, [[s * 0.55, 1.75, z * 0.8], [s * 1.15, 1.15, z]], 0.09, cane());
+        const arch = mesh(new THREE.TorusGeometry(1.18, 0.2, 10, 24, Math.PI).rotateY(Math.PI / 2), candy(0xff6fae), s * 1.0, 1.15, z);
+        g.add(arch);
+      }
+      exhaust(g, s * 0.7, 2.25, -1.85, 0.5);
+    }
+    box(g, 1.7, 0.45, 0.25, chrome(), 0, 1.5, 2.0, 0.1);
+    headlights(g, 0.62, 1.78, 1.95, 0.19);
+    for (const x of [-0.55, -0.18, 0.18, 0.55]) ball(g, 0.14, candy(0xfff6c0, { emissive: 0xffe680, glow: 0.9 }), x, 2.1, -0.95);
+    plate(g, number, 0.97, 1.65, -0.5);
+    return { front: [1.58, 1.45, 1.1, 0.8], rear: [1.58, -1.4, 1.1, 0.8], seat: [1.7, -0.35], deck: [2.05, -1.35], nose: [1.42, 2.15], gun: [1.12, 2.15, 0.3] };
+  },
+  // Ice-cream van with a giant cone on the roof.
+  icecream(g, color, number) {
+    box(g, 1.9, 1.75, 2.3, paint(color), 0, 1.45, -0.95, 0.3);
+    profile(g, [[0.2, 1.3], [1.0, 1.28], [1.8, 1.1], [2.25, 0.8]], 0.48, 1.85, paint(color), 0, 0.2);
+    box(g, 1.96, 0.3, 2.36, candy(CREAM), 0, 1.15, -0.95, 0.06);
+    for (const s of [-1, 1]) {
+      box(g, 0.06, 0.6, 1.2, glass(), s * 0.96, 1.85, -0.9, 0.02);
+      box(g, 0.3, 0.1, 1.35, cane(), s * 1.05, 2.22, -0.9, 0.05);
+      exhaust(g, s * 0.6, 0.55, -2.15);
+    }
+    const cone = mesh(new THREE.ConeGeometry(0.45, 1.0, 18).rotateX(Math.PI), candy(0xd9903f, { rough: 0.7, coat: 0.1 }), 0, 2.8, -1.25);
+    g.add(cone);
+    ball(g, 0.55, candy(0xff8fc4), 0, 3.45, -1.25);
+    ball(g, 0.42, candy(CREAM), 0, 3.95, -1.25);
+    ball(g, 0.16, candy(0xd90429, { rough: 0.05 }), 0, 4.4, -1.25);
+    headlights(g, 0.66, 0.85, 2.12, 0.18);
+    plate(g, number, 0.98, 1.6, -1.75);
+    return { front: [1.15, 1.45, 0.62, 0.48], rear: [1.15, -1.35, 0.7, 0.56], seat: [1.05, 0.0], deck: [2.33, -0.25], nose: [0.62, 2.38], gun: [1.12, 1.55, 0.4] };
+  },
+  // Soda-bottle rocket.
+  rocket(g, color, number) {
+    const hull = mesh(new THREE.CapsuleGeometry(0.66, 2.6, 10, 24).rotateX(Math.PI / 2), paint(color), 0, 0.9, 0.1);
+    g.add(hull);
+    g.add(mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.0, 26, 1, true).rotateX(Math.PI / 2), cane(), 0, 0.9, -0.3));
+    g.add(mesh(new THREE.ConeGeometry(0.4, 0.8, 20).rotateX(Math.PI / 2), candy(0xd90429, { rough: 0.05 }), 0, 0.9, 2.4));
+    g.add(mesh(new THREE.CylinderGeometry(0.45, 0.72, 0.8, 22, 1, true).rotateX(Math.PI / 2), chrome(), 0, 0.9, -2.1));
+    ball(g, 0.4, candy(0xff7a2f, { emissive: 0xff5a00, glow: 1.6 }), 0, 0.9, -2.15);
+    for (const s of [-1, 1]) {
+      box(g, 0.9, 0.1, 0.9, paint(color), s * 0.95, 0.85, -1.5, 0.05).rotation.z = s * 0.2;
+      tube(g, [[s * 0.5, 0.75, 1.4], [s * 1.0, 0.6, 1.5]], 0.07, chrome());
+    }
+    box(g, 0.1, 1.0, 0.8, paint(color), 0, 1.85, -1.65, 0.04);
+    plate(g, number, 0.74, 0.95, 0.7);
+    return { front: [1.15, 1.5, 0.52, 0.34], rear: [1.12, -1.2, 0.72, 0.6], seat: [0.95, -0.35], deck: [1.55, -1.1], nose: [0.55, 2.1], gun: [1.05, 1.15, 0.2] };
+  },
+  // Six-wheeled marshmallow tank.
+  tank(g, color, number) {
+    box(g, 2.2, 0.8, 4.2, candy(0xfff3f8, { rough: 0.55 }), 0, 0.95, 0, 0.4);
+    box(g, 2.26, 0.22, 4.26, paint(color), 0, 0.95, 0, 0.3);
+    for (const s of [-1, 1]) {
+      for (const z of [-1.5, -0.8, 0.9, 1.6]) {
+        g.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.5, 16), candy(z > 0 ? 0xffc2dc : CREAM, { rough: 0.55 }), s * 0.72, 1.55, z));
+      }
+      exhaust(g, s * 0.75, 1.0, -2.2, 0.6);
+      box(g, 0.2, 0.55, 3.4, paint(color), s * 1.18, 1.2, 0, 0.08);
+    }
+    box(g, 2.4, 0.4, 0.3, chrome(), 0, 0.7, 2.18, 0.12);
+    headlights(g, 0.75, 1.1, 2.12, 0.2);
+    plate(g, number, 1.3, 1.2, -0.2);
+    return { front: [1.4, 1.55, 0.6, 0.6], mid: [1.4, 0.05, 0.6, 0.6], rear: [1.4, -1.45, 0.6, 0.6], seat: [1.1, -0.35], deck: [1.4, -1.65], nose: [0.82, 2.38], gun: [1.18, 1.6, 0.3] };
   },
 };
+
+// Candy blasters on both flanks; the shape says which weapon the car carries.
+function weapon(g, kind, [x, y, z]) {
+  for (const s of [-1, 1]) {
+    const at = s * x;
+    box(g, 0.3, 0.26, 0.7, candy(LICORICE), at, y, z, 0.1);
+    if (kind === 'gumgun') {
+      for (const [dx, dy] of [[-0.08, 0.06], [0.08, 0.06], [0, -0.08]]) {
+        g.add(mesh(new THREE.CylinderGeometry(0.055, 0.055, 1.0, 10).rotateX(Math.PI / 2), chrome(), at + dx, y + dy, z + 0.75));
+      }
+      ball(g, 0.27, candy(0xff4fd0, { rough: 0.05 }), at, y + 0.3, z - 0.15);
+    } else if (kind === 'jawbreaker') {
+      g.add(mesh(new THREE.CylinderGeometry(0.24, 0.19, 1.1, 18, 1, true).rotateX(Math.PI / 2), cane(), at, y, z + 0.8));
+      g.add(mesh(new THREE.TorusGeometry(0.24, 0.06, 10, 20), chrome(), at, y, z + 1.35));
+      ball(g, 0.19, candy(0x2ec5ff, { emissive: 0x2ec5ff, glow: 0.6 }), at, y, z + 1.3);
+    } else if (kind === 'popcorn') {
+      g.add(mesh(new THREE.CylinderGeometry(0.34, 0.12, 0.8, 16, 1, true).rotateX(Math.PI / 2), mapped('popbox', () => stripeTexture('#ffffff', '#e5383b', 8, 1)), at, y, z + 0.7));
+      for (const [dx, dy] of [[-0.12, 0.08], [0.12, 0.1], [0, -0.1], [0, 0.18]]) ball(g, 0.12, candy(0xfff0b0, { rough: 0.6, coat: 0 }), at + dx, y + dy, z + 1.1);
+    } else {
+      g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.2, 8).rotateX(Math.PI / 2), candy(CREAM), at, y + 0.2, z + 0.4));
+      g.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.2, 22).rotateX(Math.PI / 2), mapped('lolly', () => swirlTexture('#ffd23f', '#ff4f9a')), at, y + 0.2, z + 1.05));
+      g.add(mesh(new THREE.ConeGeometry(0.14, 0.3, 12).rotateX(-Math.PI / 2), candy(0xff7a2f, { emissive: 0xff5a00, glow: 1 }), at, y + 0.2, z - 0.3));
+    }
+  }
+}
+
+// Sweets piled onto the car. `deck` is the flat spot behind the eyes.
+function decorate(g, kind, [y, z], side) {
+  if (kind === 'gummies') {
+    for (const [x, c] of [[-0.5, 0x3ddc97], [0.5, 0xff4f6a]]) {
+      const fur = candy(c, { rough: 0.15 });
+      g.add(mesh(new THREE.CapsuleGeometry(0.22, 0.2, 4, 10), fur, x, y + 0.3, z));
+      ball(g, 0.23, fur, x, y + 0.75, z);
+      for (const e of [-0.16, 0.16]) ball(g, 0.09, fur, x + e, y + 0.96, z);
+      for (const e of [-0.08, 0.08]) ball(g, 0.035, candy(LICORICE), x + e, y + 0.8, z + 0.21);
+    }
+  } else if (kind === 'donuts') {
+    [0xff6fae, 0x7b3f20, 0x7ad7ff].forEach((c, i) => {
+      const ring = mesh(new THREE.TorusGeometry(0.42 - i * 0.07, 0.17 - i * 0.02, 12, 24).rotateX(Math.PI / 2), candy(c), 0, y + 0.18 + i * 0.3, z - 0.1);
+      ring.rotation.z = (i - 1) * 0.12;
+      g.add(ring);
+    });
+  } else if (kind === 'lollies') {
+    [-0.6, 0, 0.6].forEach((x, i) => {
+      tube(g, [[x * 0.4, y, z], [x, y + 1.0 + (i === 1 ? 0.3 : 0), z - 0.35]], 0.05, candy(CREAM));
+      const head = mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.14, 22).rotateX(Math.PI / 2), mapped(`lollyd${i}`, () => swirlTexture(['#ff4f9a', '#3ddc97', '#8a4fff'][i], '#ffffff')), x, y + 1.15 + (i === 1 ? 0.3 : 0), z - 0.4);
+      g.add(head);
+    });
+  } else if (kind === 'scoops') {
+    [[-0.34, 0.25, 0xff9ecb], [0.34, 0.25, 0xaef0d1], [0, 0.68, 0x7b3f20]].forEach(([x, dy, c]) => ball(g, 0.38, candy(c, { rough: 0.45 }), x, y + dy, z));
+    ball(g, 0.13, candy(0xd90429, { rough: 0.05 }), 0, y + 1.13, z);
+  } else if (kind === 'marsh') {
+    [[-0.45, 0.2, 0], [0.1, 0.2, -0.2], [0.5, 0.2, 0.15], [-0.1, 0.55, 0.05], [0.3, 0.55, -0.1]].forEach(([x, dy, dz], i) => {
+      const m = mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.34, 16), candy(i % 2 ? 0xffc2dc : CREAM, { rough: 0.6, coat: 0.1 }), x, y + dy, z + dz);
+      m.rotation.set((i % 3) * 0.3, i, (i % 2) * 0.35);
+      g.add(m);
+    });
+  } else if (kind === 'spikes') {
+    // Candy-corn thorns down both flanks and along the tail.
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const spike = mesh(new THREE.ConeGeometry(0.17, 0.62, 10), candy(i % 2 ? 0xff7a2f : 0xffd23f), s * side, y - 0.35, z + i * 0.55 - 0.2);
+        spike.rotation.z = -s * 1.15;
+        g.add(spike);
+      }
+    }
+    for (const x of [-0.5, 0, 0.5]) {
+      const spike = mesh(new THREE.ConeGeometry(0.18, 0.75, 10), candy(0xffffff), x, y + 0.3, z - 0.2);
+      spike.rotation.x = -0.45;
+      g.add(spike);
+    }
+  }
+}
 
 // Licorice tyre with a candy hub that matches the chosen wheel type.
 function wheel(kind, radius, width) {
@@ -294,7 +454,11 @@ export function buildCar(look, number = 1) {
   const parts = new THREE.Group();
   const color = COLORS[look.color];
   const spec = BUILDERS[BODIES[look.body].id](parts, color, number);
-  topper(parts, TOPPERS[look.topper].id, spec.deck);
+  const decor = DECOR[look.decor].id;
+  // The topper sits further back when sweets take the deck.
+  topper(parts, TOPPERS[look.topper].id, decor === 'none' ? spec.deck : [spec.deck[0], spec.deck[1] - 0.55]);
+  decorate(parts, decor, spec.deck, spec.gun[0] - 0.05);
+  weapon(parts, WEAPONS[look.weapon].id, spec.gun);
   if (look.sprinkles) {
     const geo = new THREE.CapsuleGeometry(0.03, 0.14, 2, 6);
     for (let i = 0; i < 40; i++) {
@@ -311,7 +475,8 @@ export function buildCar(look, number = 1) {
   chassis.add(face);
 
   const wheels = [];
-  for (const [front, [half, z, radius, width]] of [[true, spec.front], [false, spec.rear]]) {
+  const axles = [[true, spec.front], [false, spec.rear], ...(spec.mid ? [[false, spec.mid]] : [])];
+  for (const [front, [half, z, radius, width]] of axles) {
     const template = bake(wheel(WHEELS[look.wheels].id, radius, width));
     for (const s of [-1, 1]) {
       const pivot = new THREE.Group();

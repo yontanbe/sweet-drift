@@ -1,18 +1,20 @@
 import { sanitizeCar } from './parts.js';
 
-const KEYS = ['body', 'wheels', 'topper', 'color', 'sprinkles', 'face'];
+// New fields go at the end, so links shared before they existed still open.
+const KEYS = ['body', 'wheels', 'topper', 'color', 'sprinkles', 'face', 'weapon', 'decor'];
 
 export function encodeShare(car, timeMs) {
   return `#c=${KEYS.map((k) => car[k]).join('.')}&t=${Math.round(timeMs)}`;
 }
 
 export function decodeShare(hash) {
-  const m = /^#c=(\d)\.(\d)\.(\d)\.(\d)\.(\d)(?:\.(\d))?&t=(\d{4,7})$/.exec(hash || '');
+  const m = /^#c=(\d{1,2}(?:\.\d{1,2}){4,7})&t=(\d{4,7})$/.exec(hash || '');
   if (!m) return null;
-  const raw = Object.fromEntries(KEYS.map((k, i) => [k, Number(m[i + 1] ?? 0)]));
+  const values = m[1].split('.').map(Number);
+  const raw = Object.fromEntries(KEYS.map((k, i) => [k, values[i] ?? 0]));
   const car = sanitizeCar(raw);
   if (KEYS.some((k) => car[k] !== raw[k])) return null;
-  return { car, timeMs: Number(m[7]) };
+  return { car, timeMs: Number(m[2]) };
 }
 
 export function formatTime(seconds) {

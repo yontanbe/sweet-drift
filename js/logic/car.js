@@ -86,7 +86,7 @@ export function stepCar(car, input, track, dt) {
   car.heading -= steer * TURN * calm * (car.drifting ? 1.5 : 1) * speedFactor * dt;
   if (input.assist && want === 0 && !car.airborne && car.speed > 5) {
     const off = angleDiff(track.samples[car.idx].heading, car.heading);
-    if (Math.abs(off) < 1) car.heading += off * Math.min(1, 2.4 * dt);
+    if (Math.abs(off) < 1) car.heading += off * Math.min(1, 3.4 * dt);
   }
   const hold = car.slip > 0 ? 0.6 : car.drifting ? grip * 0.6 : grip * 1.6;
   car.moveDir += angleDiff(car.heading, car.moveDir) * Math.min(1, hold * dt);

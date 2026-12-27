@@ -54,6 +54,10 @@ h2 { font-size: 1.8rem; text-align: center; margin-bottom: 10px; }
 #boost { position: absolute; bottom: 44px; left: 50%; translate: -50% 0; width: min(320px, 50vw); height: 22px; background: #fff6ecaa; border: 3px solid #fff; border-radius: 99px; overflow: hidden; }
 #boost div { height: 100%; width: 0; background: linear-gradient(90deg, #2ec5ff, #8a4fff, var(--pink)); }
 #boost span { position: absolute; inset: 0; display: grid; place-items: center; font-size: .75rem; font-weight: 900; color: #fff; text-shadow: 0 1px 3px var(--plum); }
+#ammo { position: absolute; bottom: 72px; left: 50%; translate: -50% 0; width: min(320px, 50vw); height: 18px; background: #fff6ecaa; border: 3px solid #fff; border-radius: 99px; overflow: hidden; }
+#ammo div { height: 100%; width: 0; background: linear-gradient(90deg, #ffd23f, #ff5a1f); }
+#ammo span { position: absolute; inset: 0; display: grid; place-items: center; font-size: .65rem; font-weight: 900; color: #fff; text-shadow: 0 1px 3px var(--plum); }
+body.touch #ammo { bottom: auto; top: 44px; width: 140px; }
 #banner { position: absolute; top: 28%; width: 100%; text-align: center; font-size: clamp(2.6rem, 10vw, 7rem); font-weight: 900; color: #fff; -webkit-text-stroke: 3px var(--plum); paint-order: stroke fill; text-shadow: 0 6px 0 var(--pink); }
 #help { position: absolute; bottom: 12px; width: 100%; text-align: center; font-size: .85rem; color: #fff; text-shadow: 0 1px 4px var(--plum); }
 
@@ -66,7 +70,7 @@ body.touch #boost { bottom: auto; top: max(14px, env(safe-area-inset-top)); widt
 #touch .steer { left: 14px; display: flex; gap: 12px; }
 #touch .steer button { width: 76px; height: 86px; font-size: 1.8rem; }
 #touch .actions { right: 14px; display: grid; grid-template-columns: repeat(3, 68px); gap: 8px; direction: ltr; }
-#touch .actions .wide { grid-column: 1 / -1; width: 100%; background: #ffd23f; }
+#touch .actions .wide { grid-column: 1 / -1; width: 100%; background: linear-gradient(#ffb02e, #ff5a1f); color: #fff; font-size: 1.3rem; }
 
 .overlay { position: fixed; inset: 0; display: grid; place-items: center; background: #4a135088; padding: 16px; z-index: 5; text-align: center; }
 .overlay button { margin: 8px; }
@@ -86,6 +90,7 @@ body.touch #boost { bottom: auto; top: max(14px, env(safe-area-inset-top)); widt
   #hud-top .pill { padding: 4px 9px; font-size: .9rem; }
   body.touch #boost { top: 128px; left: auto; right: 12px; translate: none; }
   body.touch #item { top: 74px; }
+  body.touch #ammo { top: 156px; left: auto; right: 12px; translate: none; }
   #touch .steer button { width: 62px; height: 76px; }
   #touch .actions { grid-template-columns: repeat(3, 56px); }
   #touch .actions button { width: 56px; height: 56px; font-size: .85rem; }

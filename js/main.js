@@ -38,7 +38,7 @@ function start(renderer) {
     isActive: () => document.body.dataset.screen === 'race' && !paused,
   });
   const lite = input.touch;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.25 : 1.75));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.25 : 2));
   renderer.shadowMap.enabled = !lite;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping;
@@ -59,6 +59,10 @@ function start(renderer) {
     sun.shadow.bias = -0.0005;
     sun.shadow.normalBias = 0.04;
     scene.add(sun, sun.target);
+    // Cool pink rim light from behind gives the cars a film-like outline.
+    const rim = new THREE.DirectionalLight(0xff9ad5, 1.3);
+    rim.position.set(-30, 22, -45);
+    scene.add(rim);
     return { scene, sun };
   }
 
@@ -221,7 +225,7 @@ function start(renderer) {
     const ahead = 7 * (1 - swing);
     camera.lookAt(me.x + fx * ahead, me.y + 1.6 - swing * 0.3, me.z + fz * ahead);
     const portrait = camera.aspect < 1 ? 14 : 0;
-    const fov = 60 + portrait + Math.min(1, Math.abs(me.speed) / 45) * 8 + (me.boosting ? 10 : 0);
+    const fov = 62 + portrait + Math.min(1, Math.abs(me.speed) / 52) * 13 + (me.boosting ? 13 : 0);
     camera.fov += (fov - camera.fov) * Math.min(1, blend * 1.5);
     camera.clearViewOffset();
     camera.updateProjectionMatrix();
@@ -247,9 +251,16 @@ function start(renderer) {
       hud.banner(event.car.dist >= track.length * 2 ? 'הקפה אחרונה!' : 'הקפה 2', 1.4);
       audio.play('lap');
     } else if (mine && (event.type === 'hit' || event.type === 'slip')) {
+      particles.emit(event.car.x, event.car.y + 1.5, event.car.z, { count: 18, spread: 11, up: 8, ttl: 0.8 });
       hud.banner(event.type === 'hit' ? 'אאוץ׳!' : 'מחליקים!', 0.9);
       shake = 1.2;
       audio.play('hit');
+    } else if (event.type === 'fire') {
+      const c = event.car;
+      particles.emit(c.x + Math.sin(c.heading) * 2.4, c.y + 1.4, c.z + Math.cos(c.heading) * 2.4, { count: 5, hex: 0xffe27a, spread: 3, up: 2, ttl: 0.18 });
+      if (mine) audio.play('fire');
+    } else if (event.type === 'hit' || event.type === 'blocked') {
+      particles.emit(event.car.x, event.car.y + 1.5, event.car.z, { count: 18, spread: 11, up: 8, ttl: 0.8 });
     } else if (mine && (event.type === 'pickup' || event.type === 'use')) {
       audio.play(event.type);
     }
@@ -283,6 +294,10 @@ function start(renderer) {
     const fast = race.player.speed / race.player.stats.maxSpeed;
     streaks(race.player.finished ? 0 : race.player.boosting ? 1 : Math.max(0, (fast - 0.82) * 2));
     placeCamera(1 - Math.exp(-11 * dt));
+    // A rival right behind you would fill the screen; hide it while it is that close to the lens.
+    race.cars.forEach((c, i) => {
+      models[i].visible = c === race.player || Math.hypot(c.x - camera.position.x, c.z - camera.position.z) > 6.5;
+    });
     const me = race.player;
     world.sun.position.set(me.x + 40, me.y + 60, me.z + 30);
     world.sun.target.position.set(me.x, me.y, me.z);

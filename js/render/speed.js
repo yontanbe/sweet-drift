@@ -29,7 +29,7 @@ export function createSkidMarks(scene) {
   };
 }
 
-const outer = new THREE.ConeGeometry(0.3, 2, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1);
+const outer = new THREE.ConeGeometry(0.36, 2.6, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1);
 const inner = new THREE.ConeGeometry(0.16, 1.2, 10, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -0.6);
 const flameMaterial = (color) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
 const outerMaterial = flameMaterial(0xff3d9a);

@@ -1,11 +1,11 @@
-import { BODIES, COLORS, DEFAULT_CAR, FACES, TOPPERS, WHEELS, sanitizeCar, statsFor } from './logic/parts.js';
+import { BODIES, COLORS, DECOR, DEFAULT_CAR, FACES, TOPPERS, WEAPONS, WHEELS, sanitizeCar, statsFor } from './logic/parts.js';
 import { LAPS, lapOf, standings } from './logic/race.js';
 import { formatTime } from './logic/share.js';
 
 export const $ = (id) => document.getElementById(id);
 const STORE = 'sweet-drift-car';
 const BEST = 'sweet-drift-best';
-const ITEM_LABEL = { gum: '🍬 מסטיק', syrup: '🍯 סירופ', shield: '🛡️ מגן' };
+const ITEM_LABEL = { nitro: '🚀 ניטרו', syrup: '🍯 סירופ', shield: '🛡️ מגן' };
 
 // Storage can be blocked or hold junk; neither may break the game.
 export function loadCar() {
@@ -48,6 +48,8 @@ export function setupGarage(car, onChange) {
   const groups = [
     ['face', 'אופי', FACES],
     ['body', 'גוף', BODIES.map((b) => b.name)],
+    ['weapon', 'נשק ממתקים', WEAPONS.map((w) => w.name)],
+    ['decor', 'ממתקים על המכונית', DECOR.map((d) => d.name)],
     ['wheels', 'גלגלים', WHEELS.map((w) => w.name)],
     ['topper', 'קישוט', TOPPERS.map((t) => t.name)],
     ['color', 'ציפוי', COLORS],
@@ -57,7 +59,7 @@ export function setupGarage(car, onChange) {
   const refresh = () => {
     for (const b of root.querySelectorAll('button')) b.setAttribute('aria-pressed', String(car[b.dataset.key] === Number(b.dataset.value)));
     const s = statsFor(car);
-    const bars = [['מהירות', (s.maxSpeed - 34) / 12], ['תאוצה', (s.accel - 15) / 14], ['אחיזה', (s.grip - 3) / 6]];
+    const bars = [['מהירות', (s.maxSpeed - 42) / 14], ['תאוצה', (s.accel - 22) / 16], ['אחיזה', (s.grip - 3) / 6]];
     $('stats').innerHTML = bars.map(([name, v]) => `<div class="stat"><span>${name}</span><div><i style="width:${Math.round(Math.max(0.08, Math.min(1, v)) * 100)}%"></i></div></div>`).join('');
   };
   for (const [key, title, options] of groups) {
@@ -114,6 +116,7 @@ export function createHud(track) {
       $('clock').textContent = formatTime(me.finished ? me.finishTime : race.time);
       $('item').textContent = ITEM_LABEL[me.item] || '';
       $('boost').firstElementChild.style.width = `${me.boost * 100}%`;
+      $('ammo').firstElementChild.style.width = `${me.ammo * 100}%`;
       if (bannerTimer > 0 && (bannerTimer -= dt) <= 0) $('banner').textContent = '';
 
       map.clearRect(0, 0, 220, 220);

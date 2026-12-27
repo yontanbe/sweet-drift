@@ -1,24 +1,26 @@
 import { angleDiff, createCar, stepCar } from './car.js';
-import { statsFor } from './parts.js';
+import { WEAPONS, statsFor } from './parts.js';
 import { ITEM_ROWS, sampleAt, wrapIndex } from './track.js';
 
 export const LAPS = 3;
 export const COUNTDOWN = 3;
 const STEP = 1 / 60;
-const ITEMS = ['gum', 'syrup', 'shield'];
+const ITEMS = ['nitro', 'syrup', 'shield'];
+const REFILL = 0.16; // ammo per second
+const MERCY = 1.3; // seconds of safety after being hit
 
 export const RIVALS = [
-  { name: 'טופי', car: { body: 1, wheels: 1, topper: 1, color: 1, sprinkles: 1, face: 2 } },
-  { name: 'מרשמלו', car: { body: 3, wheels: 2, topper: 0, color: 7, sprinkles: 1, face: 4 } },
-  { name: 'קרמל', car: { body: 0, wheels: 3, topper: 2, color: 5, sprinkles: 0, face: 1 } },
-  { name: 'ליקריץ', car: { body: 5, wheels: 0, topper: 3, color: 2, sprinkles: 1, face: 3 } },
-  { name: 'סוכריונת', car: { body: 4, wheels: 2, topper: 2, color: 3, sprinkles: 1, face: 0 } },
-  { name: 'שוקו', car: { body: 0, wheels: 1, topper: 3, color: 8, sprinkles: 0, face: 2 } },
-  { name: 'פיסטוק', car: { body: 2, wheels: 0, topper: 1, color: 3, sprinkles: 1, face: 4 } },
-  { name: 'דובדבני', car: { body: 3, wheels: 3, topper: 0, color: 6, sprinkles: 0, face: 1 } },
-  { name: 'לימונדה', car: { body: 4, wheels: 1, topper: 3, color: 4, sprinkles: 1, face: 3 } },
-  { name: 'אוכמנית', car: { body: 5, wheels: 2, topper: 2, color: 1, sprinkles: 0, face: 0 } },
-  { name: 'וניל', car: { body: 2, wheels: 3, topper: 1, color: 7, sprinkles: 1, face: 2 } },
+  { name: 'טופי', car: { body: 1, wheels: 1, topper: 0, color: 1, sprinkles: 0, face: 0, weapon: 1, decor: 1 } },
+  { name: 'מרשמלו', car: { body: 2, wheels: 2, topper: 1, color: 7, sprinkles: 1, face: 2, weapon: 2, decor: 2 } },
+  { name: 'קרמל', car: { body: 3, wheels: 3, topper: 2, color: 5, sprinkles: 0, face: 4, weapon: 3, decor: 3 } },
+  { name: 'ליקריץ', car: { body: 4, wheels: 0, topper: 3, color: 2, sprinkles: 1, face: 1, weapon: 0, decor: 4 } },
+  { name: 'סוכריונת', car: { body: 5, wheels: 1, topper: 0, color: 3, sprinkles: 0, face: 3, weapon: 1, decor: 5 } },
+  { name: 'שוקו', car: { body: 6, wheels: 2, topper: 1, color: 8, sprinkles: 1, face: 0, weapon: 2, decor: 6 } },
+  { name: 'פיסטוק', car: { body: 7, wheels: 3, topper: 2, color: 3, sprinkles: 0, face: 2, weapon: 3, decor: 0 } },
+  { name: 'דובדבני', car: { body: 8, wheels: 0, topper: 3, color: 6, sprinkles: 1, face: 4, weapon: 0, decor: 1 } },
+  { name: 'לימונדה', car: { body: 9, wheels: 1, topper: 0, color: 4, sprinkles: 0, face: 1, weapon: 1, decor: 2 } },
+  { name: 'אוכמנית', car: { body: 10, wheels: 2, topper: 1, color: 1, sprinkles: 1, face: 3, weapon: 2, decor: 3 } },
+  { name: 'וניל', car: { body: 0, wheels: 3, topper: 2, color: 7, sprinkles: 0, face: 0, weapon: 3, decor: 4 } },
 ];
 
 // The player starts last on the grid; rivals are in front.
@@ -29,7 +31,7 @@ export function createRace(track, playerCar, { rivals = RIVALS, random = Math.ra
     const row = Math.floor(i / 2);
     const lane = i % 2 ? -4 : 4;
     const car = createCar(track, -10 - row * 7, lane, statsFor(e.car));
-    return Object.assign(car, { id: i, name: e.name, look: e.car, ai: e.ai, skill: e.skill, lane, itemWait: 0 });
+    return Object.assign(car, { id: i, name: e.name, look: e.car, ai: e.ai, skill: e.skill, lane, itemWait: 0, ammo: 1, reload: 0, mercy: 0, aim: 2 + i * 0.35 });
   });
   const boxes = [];
   for (const f of ITEM_ROWS) {
@@ -70,20 +72,32 @@ function aiInput(race, car) {
   };
 }
 
-function hit(race, car, kind, events) {
+function hit(race, car, effect, events, type = 'hit') {
+  if (car.mercy > 0 || car.finished) return;
+  car.mercy = MERCY;
   if (car.shield > 0) {
     car.shield = 0;
     events.push({ type: 'blocked', car });
     return;
   }
-  if (kind === 'gum') {
-    car.stun = 1.1;
-    car.speed *= 0.4;
-  } else {
-    car.slip = 1.2;
-    car.speed *= 0.7;
+  if (type === 'hit') car.stun = effect[0];
+  else car.slip = effect[0];
+  car.speed *= effect[1];
+  events.push({ type, car });
+}
+
+function fire(race, car, events) {
+  const gun = WEAPONS[car.look.weapon];
+  if (car.reload > 0 || car.ammo < gun.cost - 1e-9 || car.stun > 0) return;
+  car.reload = gun.cooldown;
+  car.ammo = Math.max(0, car.ammo - gun.cost);
+  for (const side of gun.spread) {
+    race.shots.push({
+      owner: car.id, kind: car.look.weapon, dist: car.dist + 3, lane: car.lateral, vlane: side,
+      speed: Math.max(car.speed, 0) + gun.speed, life: 1.6, x: car.x, y: car.y, z: car.z,
+    });
   }
-  events.push({ type: kind === 'gum' ? 'hit' : 'slip', car });
+  events.push({ type: 'fire', car });
 }
 
 function useItem(race, car, events) {
@@ -92,12 +106,17 @@ function useItem(race, car, events) {
   car.item = null;
   if (item === 'shield') {
     car.shield = 8;
-  } else if (item === 'gum') {
-    race.shots.push({ owner: car.id, dist: car.dist + 4, lane: car.lateral, speed: Math.max(car.speed, 0) + 32, life: 4, x: car.x, y: car.y, z: car.z });
+  } else if (item === 'nitro') {
+    car.rush = 2.5;
   } else {
     race.puddles.push({ x: car.x - Math.sin(car.heading) * 5, y: car.y, z: car.z - Math.cos(car.heading) * 5, life: 18 });
   }
   events.push({ type: 'use', car, item });
+}
+
+// Metres from `from` forward to a car, around the loop.
+function gapAhead(track, from, car) {
+  return (((car.dist - from) % track.length) + track.length) % track.length;
 }
 
 function stepItems(race, dt, events) {
@@ -108,6 +127,7 @@ function stepItems(race, dt, events) {
     for (const car of cars) {
       if ((car.x - box.x) ** 2 + (car.z - box.z) ** 2 < 9 && Math.abs(car.y - box.y) < 3) {
         box.wait = 4;
+        car.ammo = 1;
         if (!car.item) {
           car.item = ITEMS[Math.floor(race.random() * ITEMS.length)];
           car.itemWait = 1 + race.random() * 3;
@@ -118,20 +138,23 @@ function stepItems(race, dt, events) {
     }
   }
   for (const shot of race.shots) {
+    const gun = WEAPONS[shot.kind];
     shot.life -= dt;
     shot.dist += shot.speed * dt;
+    shot.lane += shot.vlane * dt;
+    if (gun.homing) {
+      const prey = cars.filter((c) => c.id !== shot.owner && gapAhead(track, shot.dist, c) < 30)
+        .sort((a, b) => gapAhead(track, shot.dist, a) - gapAhead(track, shot.dist, b))[0];
+      if (prey) shot.lane += Math.sign(prey.lateral - shot.lane) * Math.min(Math.abs(prey.lateral - shot.lane), 18 * dt);
+    }
     const p = sampleAt(track, shot.dist);
-    // Drift toward the nearest rival just ahead.
-    const gap = (c) => (((c.dist - shot.dist) % track.length) + track.length) % track.length;
-    const prey = cars.filter((c) => c.id !== shot.owner && gap(c) < 25).sort((a, b) => gap(a) - gap(b))[0];
-    if (prey) shot.lane += Math.sign(prey.lateral - shot.lane) * Math.min(Math.abs(prey.lateral - shot.lane), 14 * dt);
     shot.x = p.x + p.lx * shot.lane;
     shot.y = p.y;
     shot.z = p.z + p.lz * shot.lane;
     for (const car of cars) {
-      if (car.id !== shot.owner && shot.life > 0 && (car.x - shot.x) ** 2 + (car.z - shot.z) ** 2 < 8) {
+      if (car.id !== shot.owner && shot.life > 0 && Math.abs(car.y - shot.y) < 3 && (car.x - shot.x) ** 2 + (car.z - shot.z) ** 2 < 6) {
         shot.life = 0;
-        hit(race, car, 'gum', events);
+        hit(race, car, gun.hit, events);
       }
     }
   }
@@ -141,11 +164,22 @@ function stepItems(race, dt, events) {
     for (const car of cars) {
       if (puddle.life > 0 && !car.airborne && (car.x - puddle.x) ** 2 + (car.z - puddle.z) ** 2 < 9) {
         puddle.life = 0;
-        hit(race, car, 'syrup', events);
+        hit(race, car, [1.2, 0.7], events, 'slip');
       }
     }
   }
   race.puddles = race.puddles.filter((p) => p.life > 0);
+}
+
+// Rivals shoot when someone is in their sights, with a breather between bursts.
+function aiShoots(race, car) {
+  car.aim -= STEP;
+  if (car.aim > 0) return false;
+  const inSights = race.cars.some((c) => c !== car && !c.finished && c.mercy <= 0
+    && gapAhead(race.track, car.dist, c) > 3 && gapAhead(race.track, car.dist, c) < 35 && Math.abs(c.lateral - car.lateral) < 3.5);
+  if (!inSights) return false;
+  car.aim = 2.5 + race.random() * 3;
+  return true;
 }
 
 function collide(cars) {
@@ -182,6 +216,10 @@ function tick(race, playerInput, events) {
     const input = car.ai || car.finished ? aiInput(race, car) : { ...playerInput, assist: true };
     car.prev = { x: car.x, y: car.y, z: car.z, heading: car.heading };
     const base = car.stats;
+    car.reload = Math.max(0, car.reload - STEP);
+    car.mercy = Math.max(0, car.mercy - STEP);
+    car.ammo = Math.min(1, car.ammo + REFILL * STEP);
+    if (car.ai ? aiShoots(race, car) : input.fire && !car.finished) fire(race, car, events);
     if (car.ai) {
       // Gentle rubber band so the race stays close.
       const gap = race.player.dist - car.dist;
