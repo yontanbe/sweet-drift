@@ -84,7 +84,11 @@ export function createAudio() {
       const notes = {
         count: () => tone(440, t, 0.25, 'square', 0.12),
         go: () => tone(880, t, 0.5, 'square', 0.14),
-        fire: () => tone(820, t, 0.09, 'square', 0.07, 180),
+        fire: () => {
+          tone(1150, t, 0.06, 'sawtooth', 0.09, 110);
+          tone(180, t, 0.07, 'square', 0.12, 50);
+        },
+        boom: () => tone(130, t, 0.3, 'sawtooth', 0.16, 30),
         pickup: () => [76, 83, 88].forEach((n, i) => tone(hz(n), t + i * 0.06, 0.12, 'square', 0.08)),
         use: () => tone(300, t, 0.25, 'sawtooth', 0.12, 900),
         hit: () => tone(400, t, 0.45, 'sawtooth', 0.18, 60),

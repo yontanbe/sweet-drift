@@ -79,7 +79,7 @@ test('holding fire shoots at the weapon rate and runs out of ammo', () => {
   const race = running();
   let shots = 0;
   for (let i = 0; i < 60 * 4; i++) shots += stepRace(race, { ...idle, fire: true }, 1 / 60).filter((e) => e.type === 'fire' && e.car === race.player).length;
-  assert.ok(shots >= 18 && shots <= 30, String(shots));
+  assert.ok(shots >= 40 && shots <= 60, String(shots));
   assert.ok(race.player.ammo < 0.2);
 });
 

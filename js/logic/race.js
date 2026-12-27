@@ -6,7 +6,7 @@ export const LAPS = 3;
 export const COUNTDOWN = 3;
 const STEP = 1 / 60;
 const ITEMS = ['nitro', 'syrup', 'shield'];
-const REFILL = 0.16; // ammo per second
+const REFILL = 0.24; // ammo per second
 const MERCY = 1.3; // seconds of safety after being hit
 
 export const RIVALS = [
@@ -94,7 +94,7 @@ function fire(race, car, events) {
   for (const side of gun.spread) {
     race.shots.push({
       owner: car.id, kind: car.look.weapon, dist: car.dist + 3, lane: car.lateral, vlane: side,
-      speed: Math.max(car.speed, 0) + gun.speed, life: 1.6, x: car.x, y: car.y, z: car.z,
+      speed: Math.max(car.speed, 0) + gun.speed, life: 1, x: car.x, y: car.y, z: car.z,
     });
   }
   events.push({ type: 'fire', car });
@@ -145,7 +145,7 @@ function stepItems(race, dt, events) {
     if (gun.homing) {
       const prey = cars.filter((c) => c.id !== shot.owner && gapAhead(track, shot.dist, c) < 30)
         .sort((a, b) => gapAhead(track, shot.dist, a) - gapAhead(track, shot.dist, b))[0];
-      if (prey) shot.lane += Math.sign(prey.lateral - shot.lane) * Math.min(Math.abs(prey.lateral - shot.lane), 18 * dt);
+      if (prey) shot.lane += Math.sign(prey.lateral - shot.lane) * Math.min(Math.abs(prey.lateral - shot.lane), 34 * dt);
     }
     const p = sampleAt(track, shot.dist);
     shot.x = p.x + p.lx * shot.lane;

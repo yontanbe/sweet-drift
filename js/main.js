@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -11,11 +10,11 @@ import { createRace, stepRace } from './logic/race.js';
 import { decodeShare, encodeShare, formatTime } from './logic/share.js';
 import { createTrack } from './logic/track.js';
 import { animateCar, buildCar, disposeCar } from './render/carModel.js';
-import { createItemViews, createParticles, createShieldBubble } from './render/effects.js';
+import { createBursts, createItemViews, createParticles, createShieldBubble } from './render/effects.js';
 import { SPRINKLE_COLORS, candy, mesh } from './render/materials.js';
 import { buildSpectacle } from './render/spectacle.js';
 import { GradeShader, createFlames, createSkidMarks, createStreaks, flicker } from './render/speed.js';
-import { buildWorld } from './render/world.js';
+import { buildWorld, createSky } from './render/world.js';
 import { $, createHud, loadCar, recordBest, setupGarage, showResults } from './ui.js';
 
 function fatal(text) {
@@ -44,14 +43,23 @@ function start(renderer) {
   renderer.toneMapping = THREE.NeutralToneMapping;
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  // Reflections come from the same sky the player sees, over pink ground, with a soft studio panel.
+  const envScene = new THREE.Scene();
+  envScene.add(createSky(60));
+  envScene.add(new THREE.Mesh(new THREE.CircleGeometry(60, 32).rotateX(-Math.PI / 2).translate(0, -3, 0), new THREE.MeshBasicMaterial({ color: 0xd88fb4 })));
+  for (const [x, y, z, power] of [[14, 16, 10, 7], [-18, 8, -6, 3]]) {
+    const panel = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.9).multiplyScalar(power) }));
+    panel.position.set(x, y, z);
+    envScene.add(panel);
+  }
+  const env = pmrem.fromScene(envScene, 0.02).texture;
 
   function makeScene() {
     const scene = new THREE.Scene();
     scene.environment = env;
-    scene.environmentIntensity = 0.32;
-    scene.add(new THREE.HemisphereLight(0xdfe9ff, 0xd97fb0, 0.55));
-    const sun = new THREE.DirectionalLight(0xfff0d8, 1.7);
+    scene.environmentIntensity = 0.7;
+    scene.add(new THREE.HemisphereLight(0xbcd4ff, 0xd97fb0, 0.3));
+    const sun = new THREE.DirectionalLight(0xffe6c0, 2.1);
     sun.position.set(40, 60, 30);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
@@ -75,6 +83,7 @@ function start(renderer) {
   const streaks = createStreaks($('streaks'));
   let shake = 0;
   const items = createItemViews(world.scene);
+  const bursts = createBursts(world.scene);
 
   // Showroom: a layered cake podium for the title and garage screens.
   const show = makeScene();
@@ -96,7 +105,7 @@ function start(renderer) {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     composer = new EffectComposer(renderer, target);
     composer.addPass(renderPass);
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.22, 0.45, 1.05));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(512, 512), 0.42, 0.55, 1.0));
     composer.addPass(new OutputPass());
     composer.addPass(new ShaderPass(GradeShader));
   }
@@ -175,6 +184,7 @@ function start(renderer) {
     });
     items.reset(race);
     particles.clear();
+    bursts.clear();
     skids.clear();
     shake = 0;
     input.clear();
@@ -251,15 +261,31 @@ function start(renderer) {
       hud.banner(event.car.dist >= track.length * 2 ? 'הקפה אחרונה!' : 'הקפה 2', 1.4);
       audio.play('lap');
     } else if (mine && (event.type === 'hit' || event.type === 'slip')) {
+      bursts.add(event.car.x, event.car.y + 1.6, event.car.z, 6, true);
       particles.emit(event.car.x, event.car.y + 1.5, event.car.z, { count: 18, spread: 11, up: 8, ttl: 0.8 });
       hud.banner(event.type === 'hit' ? 'אאוץ׳!' : 'מחליקים!', 0.9);
       shake = 1.2;
       audio.play('hit');
     } else if (event.type === 'fire') {
       const c = event.car;
-      particles.emit(c.x + Math.sin(c.heading) * 2.4, c.y + 1.4, c.z + Math.cos(c.heading) * 2.4, { count: 5, hex: 0xffe27a, spread: 3, up: 2, ttl: 0.18 });
-      if (mine) audio.play('fire');
+      const m = models[race.cars.indexOf(c)];
+      const [gx, gy, gz] = m.userData.gun;
+      const sin = Math.sin(c.heading);
+      const cos = Math.cos(c.heading);
+      for (const side of [-1, 1]) {
+        const x = c.x + cos * gx * side + sin * (gz + 1.5);
+        const z = c.z - sin * gx * side + cos * (gz + 1.5);
+        bursts.add(x, c.y + gy, z, 1.7 + Math.random());
+        particles.emit(x, c.y + gy, z, { count: 3, hex: 0xffc43a, spread: 6, up: 3, ttl: 0.2 });
+      }
+      m.userData.recoil = 1;
+      if (mine) {
+        audio.play('fire');
+        shake = Math.max(shake, 0.14);
+      }
     } else if (event.type === 'hit' || event.type === 'blocked') {
+      bursts.add(event.car.x, event.car.y + 1.6, event.car.z, 8, true);
+      if (event.type === 'hit') audio.play('boom');
       particles.emit(event.car.x, event.car.y + 1.5, event.car.z, { count: 18, spread: 11, up: 8, ttl: 0.8 });
     } else if (mine && (event.type === 'pickup' || event.type === 'use')) {
       audio.play(event.type);
@@ -272,7 +298,10 @@ function start(renderer) {
       const m = models[i];
       const at = pose(c);
       m.position.set(at.x, at.y, at.z);
-      m.rotation.set(c.airborne ? -c.vy * 0.015 : 0, at.heading - (c.drifting ? c.steer * 0.22 : 0), 0);
+      // Guns kick the nose up; a hit car spins right around.
+      const recoil = (m.userData.recoil = Math.max(0, (m.userData.recoil || 0) - dt * 9));
+      const spin = c.stun > 0.45 ? time * 18 : 0;
+      m.rotation.set((c.airborne ? -c.vy * 0.015 : 0) - recoil * 0.035, at.heading - (c.drifting ? c.steer * 0.22 : 0) + spin, 0);
       m.userData.bubble.visible = c.shield > 0;
       animateCar(m, c, dt);
       flicker(m.userData.flames, c.boosting, time + i);
@@ -288,6 +317,7 @@ function start(renderer) {
     });
     items.update(race, time);
     particles.update(dt);
+    bursts.update(dt);
     hud.update(race, dt);
     spectacle.update(time, race.time);
     shake = Math.max(0, shake - dt * 2.5);

@@ -7,26 +7,67 @@ function makeRandom(seed) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-function sky() {
+export function createSky(radius = 1500) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
+    uniforms: { time: { value: 0 } },
     vertexShader: 'varying vec3 p; void main(){ p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
     fragmentShader: `varying vec3 p;
+      uniform float time;
+      float hash(vec2 q){ return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 q){
+        vec2 i = floor(q), f = fract(q);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+      }
+      float fbm(vec2 q){
+        float v = 0.0, a = 0.5;
+        for (int i = 0; i < 6; i++) { v += a * noise(q); q = mat2(1.6, 1.2, -1.2, 1.6) * q; a *= 0.5; }
+        return v;
+      }
       void main(){
-        float h = normalize(p).y;
-        vec3 low = vec3(1.0, 0.62, 0.74), mid = vec3(0.56, 0.74, 1.0), high = vec3(0.25, 0.3, 0.78);
-        vec3 c = mix(low, mid, smoothstep(0.0, 0.25, h));
-        c = mix(c, high, smoothstep(0.25, 0.9, h));
+        vec3 d = normalize(p);
+        float h = d.y;
+        vec3 sunDir = normalize(vec3(0.4, 0.42, 0.3));
+        float toSun = max(dot(d, sunDir), 0.0);
+        // Deep blue overhead, hazy warm pink at the horizon.
+        vec3 c = mix(vec3(1.0, 0.72, 0.66), vec3(0.42, 0.66, 0.97), smoothstep(0.0, 0.2, h));
+        c = mix(c, vec3(0.07, 0.22, 0.68), smoothstep(0.15, 0.85, h));
+        c += vec3(1.0, 0.6, 0.3) * pow(toSun, 6.0) * 0.28;
+        // Cumulus: fractal noise on a flat layer, lit from the sun side.
+        vec2 q = d.xz / (max(h, 0.0) + 0.16) * 1.25 + vec2(time * 0.008, time * 0.003);
+        float n = fbm(q);
+        float cover = smoothstep(0.48, 0.72, n) * smoothstep(0.01, 0.13, h);
+        float lit = clamp((n - fbm(q + sunDir.xz * 0.16)) * 3.5 + 0.55, 0.0, 1.0);
+        vec3 cloud = mix(vec3(0.62, 0.55, 0.78), vec3(1.0, 0.95, 0.91), lit);
+        cloud = mix(cloud, cloud * 0.86, smoothstep(0.66, 0.9, n));
+        cloud += vec3(1.0, 0.75, 0.45) * pow(toSun, 10.0) * 0.45 * (1.0 - cover * 0.5);
+        c = mix(c, cloud, cover * 0.96);
         c = pow(c, vec3(2.2));
-        float sun = max(dot(normalize(p), normalize(vec3(0.4, 0.45, 0.3))), 0.0);
-        c += vec3(1.0, 0.85, 0.55) * (pow(sun, 600.0) * 2.0 + pow(sun, 12.0) * 0.25);
+        c += vec3(1.0, 0.86, 0.6) * (pow(toSun, 900.0) * 6.0 + pow(toSun, 80.0) * 0.5) * (1.0 - cover);
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
       }`,
   });
-  return new THREE.Mesh(new THREE.SphereGeometry(1500, 32, 20), material);
+  return new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 24), material);
+}
+
+// Fine grain that catches the light, so road and frosting are not perfectly flat.
+function grainTexture(seed, repeatX, repeatY) {
+  return canvasTexture(256, 256, (g, w, h) => {
+    const r = makeRandom(seed);
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 2600; i++) {
+      const tone = Math.floor(r() * 255);
+      g.fillStyle = `rgba(${tone},${tone},${tone},.5)`;
+      g.beginPath();
+      g.arc(r() * w, r() * h, 1 + r() * 3, 0, 7);
+      g.fill();
+    }
+  }, repeatX, repeatY);
 }
 
 // Flat ribbon that follows the track between two lateral offsets.
@@ -155,7 +196,7 @@ function terrain(track, river) {
       g.restore();
     }
   }, 34, 34);
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: frosting, roughness: 0.75 }));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: frosting, roughness: 0.6, bumpMap: grainTexture(9, 90, 90), bumpScale: 2.5 }));
   m.receiveShadow = true;
   return m;
 }
@@ -180,12 +221,13 @@ export function buildWorld(scene, track) {
   const river = riverLine(track);
   const n = track.samples.length;
   const hw = track.halfWidth;
-  scene.add(sky());
+  const sky = createSky();
+  scene.add(sky);
   scene.fog = new THREE.Fog(0xf3b5d8, 280, 1150);
   scene.add(terrain(track, river));
 
   // Road, shoulders and candy-striped kerbs.
-  const road = new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.55 });
+  const road = new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.42, bumpMap: grainTexture(5, 3, 3), bumpScale: 1.6 });
   const from = Math.round(ZONES.bridgeStart * n);
   const to = Math.round(ZONES.bridgeEnd * n);
   scene.add(ribbon(track, -hw, hw, 0.02, road, 22, 0, from));
@@ -380,27 +422,10 @@ export function buildWorld(scene, track) {
     scene.add(mesh(new THREE.SphereGeometry(s * 0.16, 14, 10), candy(0xd90429), x, s * 3.4, z));
   }
 
-  // Candy-floss clouds.
-  const puff = new THREE.SphereGeometry(1, 14, 10);
-  const clouds = new THREE.Group();
-  const floss = [0xffd1e8, 0xffffff, 0xd4ecff].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, emissive: c, emissiveIntensity: 0.22 }));
-  for (let i = 0; i < 26; i++) {
-    const cloud = new THREE.Group();
-    for (let j = 0; j < 6; j++) {
-      const b = new THREE.Mesh(puff, floss[i % 3]);
-      b.position.set(j * 8 - 20 + rand() * 5, rand() * 7, rand() * 8);
-      b.scale.setScalar(6 + rand() * 7);
-      cloud.add(b);
-    }
-    cloud.position.set((rand() - 0.5) * 1000, 85 + rand() * 80, (rand() - 0.5) * 1000);
-    clouds.add(cloud);
-  }
-  scene.add(clouds);
-
   return {
     update(time, dt) {
       flow.offset.y = time * 0.04;
-      clouds.rotation.y = time * 0.004;
+      sky.material.uniforms.time.value = time;
       const p = bubbleGeo.attributes.position;
       for (let i = 0; i < p.count; i++) p.setY(i, (p.getY(i) + dt * 2.5) % 9);
       p.needsUpdate = true;

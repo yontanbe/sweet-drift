@@ -57,6 +57,98 @@ function profile(g, top, floor, width, material, x = 0, bevel = 0.16) {
   g.add(mesh(geo, material, x));
 }
 
+// A smooth body from cross-sections [z, halfWidth, bottom, top], tail to nose.
+function loft(g, sections, material, x = 0, round = 3) {
+  const rings = 44;
+  const sides = 40;
+  const z0 = sections[0][0];
+  const z1 = sections[sections.length - 1][0];
+  const spline = (z, k) => {
+    let i = 0;
+    while (i < sections.length - 2 && z > sections[i + 1][0]) i++;
+    const a = sections[Math.max(0, i - 1)][k];
+    const b = sections[i][k];
+    const c = sections[i + 1][k];
+    const d = sections[Math.min(sections.length - 1, i + 2)][k];
+    const t = (z - sections[i][0]) / (sections[i + 1][0] - sections[i][0]);
+    return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  };
+  const pos = [];
+  const index = [];
+  const lip = Math.min(0.32, (z1 - z0) * 0.18);
+  for (let r = 0; r <= rings; r++) {
+    // Denser rings at both ends, where the surface curves hardest.
+    const z = z0 + (z1 - z0) * (0.5 - 0.5 * Math.cos((r / rings) * Math.PI));
+    const edge = Math.max(0, Math.min(1, Math.min(z - z0, z1 - z) / lip));
+    const shrink = 0.5 + 0.5 * Math.sqrt(1 - (1 - edge) ** 2);
+    const hw = spline(z, 1) * shrink;
+    const bottom = spline(z, 2);
+    const top = spline(z, 3);
+    const mid = (bottom + top) / 2;
+    const hh = ((top - bottom) / 2) * shrink;
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2;
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      pos.push(hw * Math.sign(c) * Math.abs(c) ** (2 / round), mid + hh * Math.sign(sn) * Math.abs(sn) ** (2 / round), z);
+    }
+  }
+  for (let r = 0; r < rings; r++) {
+    for (let i = 0; i < sides; i++) {
+      const a = r * sides + i;
+      const b = r * sides + ((i + 1) % sides);
+      index.push(a, b, a + sides, b, b + sides, a + sides);
+    }
+  }
+  for (const [ring, z, flip] of [[0, z0, true], [rings, z1, false]]) {
+    const centre = pos.length / 3;
+    pos.push(0, (spline(z, 2) + spline(z, 3)) / 2, z);
+    for (let i = 0; i < sides; i++) {
+      const a = ring * sides + i;
+      const b = ring * sides + ((i + 1) % sides);
+      index.push(centre, flip ? b : a, flip ? a : b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  g.add(mesh(geo, material, x));
+}
+
+// Icing poured over a roof, with drips running down.
+function icing(g, color, y, z, rx, rz) {
+  const material = candy(color, { rough: 0.18 });
+  const cap = mesh(new THREE.SphereGeometry(1, 30, 14, 0, Math.PI * 2, 0, Math.PI / 2), material, 0, y, z);
+  cap.scale.set(rx, 0.26, rz);
+  g.add(cap);
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const long = 0.08 + ((i * 7) % 5) * 0.07;
+    g.add(mesh(new THREE.CapsuleGeometry(0.085, long, 4, 10), material, Math.sin(a) * rx * 0.94, y - long / 2, z + Math.cos(a) * rz * 0.94));
+  }
+}
+
+// Big round button candies studded along both flanks.
+function studs(g, half, y, from, to) {
+  for (let i = 0; i < 6; i++) {
+    for (const s of [-1, 1]) {
+      const stud = ball(g, 0.15, candy(SPRINKLE_COLORS[(i + (s > 0 ? 2 : 0)) % 5], { rough: 0.06 }), s * half, y, from + ((to - from) * i) / 5);
+      stud.scale.x = 0.55;
+    }
+  }
+}
+
+// A giant wrapped sweet lying along the car.
+function wrapped(g, color, x, y, z) {
+  const skin = mapped(`wrap${color}`, () => stripeTexture(`#${color.toString(16).padStart(6, '0')}`, '#ffffff', 4, 2));
+  const body = mesh(new THREE.SphereGeometry(0.34, 22, 16), skin, x, y, z);
+  body.scale.set(1, 1, 1.45);
+  g.add(body);
+  for (const s of [-1, 1]) g.add(mesh(new THREE.ConeGeometry(0.27, 0.38, 14, 1, true).rotateX(s * -Math.PI / 2), candy(color, { rough: 0.1 }), x, y, z + s * 0.64));
+}
+
 function wing(g, color, width, y, z, postFrom) {
   box(g, width, 0.12, 0.62, paint(color), 0, y, z, 0.06);
   box(g, width, 0.07, 0.24, candy(CREAM), 0, y + 0.16, z - 0.26, 0.03);
@@ -101,209 +193,187 @@ function plate(g, number, x, y, z) {
   }
 }
 
-/* Each builder returns where the wheels, driver and topper go:
-   front/rear: [halfTrack, z, radius, tyreWidth]; seat/deck: [y, z]. */
+/* Each builder returns where things go: front/mid/rear: [halfTrack, z, radius, tyreWidth];
+   face, nose, deck: [y, z]; gun: [x, y, z]. */
 const BUILDERS = {
   // Open-wheel formula car.
   chocolate(g, color, number) {
-    profile(g, [[-1.8, 0.95], [-1.1, 1.3], [-0.75, 1.42], [-0.5, 0.95], [0.3, 0.92], [1.2, 0.78], [2.45, 0.55]], 0.36, 0.86, paint(color));
+    loft(g, [[-1.85, 0.55, 0.42, 1.12], [-1.1, 0.72, 0.36, 1.22], [-0.2, 0.7, 0.34, 1.05], [0.8, 0.52, 0.36, 0.92], [1.7, 0.42, 0.34, 0.8], [2.35, 0.44, 0.3, 0.72]], paint(color));
     for (const s of [-1, 1]) {
-      profile(g, [[-1.35, 0.72], [-0.7, 0.95], [0.3, 0.88], [0.75, 0.6]], 0.34, 0.6, paint(color), s * 0.68);
-      for (const z of [-0.75, -0.25, 0.25]) box(g, 0.34, 0.12, 0.36, candy(CHOCOLATE), s * 0.7, 0.98, z, 0.05);
-      box(g, 0.12, 0.34, 0.62, candy(LICORICE), s * 1.55, 0.42, 2.3, 0.04);
-      tube(g, [[s * 0.35, 0.65, 1.5], [s * 1.15, 0.58, 1.45]], 0.05, chrome());
-      tube(g, [[s * 0.35, 0.72, -1.25], [s * 1.1, 0.68, -1.3]], 0.06, chrome());
+      wrapped(g, 0x7b3f20, s * 0.92, 0.62, -0.25);
+      box(g, 0.14, 0.4, 0.68, candy(LICORICE), s * 1.6, 0.42, 2.22, 0.06);
+      tube(g, [[s * 0.35, 0.62, 1.5], [s * 1.2, 0.58, 1.45]], 0.06, chrome());
     }
-    box(g, 3.1, 0.1, 0.55, paint(color), 0, 0.3, 2.32, 0.05);
-    box(g, 2.7, 0.08, 0.26, candy(CREAM), 0, 0.45, 2.18, 0.03);
-    box(g, 0.2, 0.06, 1.9, candy(CREAM), 0, 0.93, 0.95, 0.03).rotation.x = 0.1;
-    wing(g, color, 2.2, 1.68, -2.0, 0.8);
-    exhaust(g, -0.2, 0.62, -1.95);
-    exhaust(g, 0.2, 0.62, -1.95);
-    plate(g, number, 1.0, 0.64, -0.3);
-    return { front: [1.42, 1.45, 0.58, 0.48], rear: [1.4, -1.3, 0.74, 0.68], seat: [0.62, -0.2], nose: [0.55, 2.5], gun: [1.02, 1.05, 0.1], deck: [1.3, -1.15] };
+    box(g, 3.2, 0.13, 0.55, paint(color), 0, 0.26, 2.2, 0.06);
+    wing(g, color, 2.3, 1.72, -2.05, 0.9);
+    for (const x of [-0.24, 0.24]) exhaust(g, x, 0.66, -2.0);
+    studs(g, 0.7, 0.7, -1.4, 0.3);
+    plate(g, number, 0.73, 0.82, -1.0);
+    return { front: [1.45, 1.45, 0.6, 0.5], rear: [1.45, -1.3, 0.78, 0.72], face: [1.45, 0.0], nose: [0.55, 2.38], deck: [1.22, -1.05], gun: [1.12, 1.08, 0.25] };
   },
-  // Hot rod with an exposed candy engine.
+  // Hot rod with a cupcake engine.
   cupcake(g, color, number) {
-    profile(g, [[-2.0, 1.1], [-1.5, 1.45], [-0.95, 1.2], [-0.5, 1.02], [0.2, 0.98]], 0.45, 1.7, paint(color));
-    profile(g, [[0.1, 0.98], [1.0, 0.94], [1.9, 0.86], [2.15, 0.7]], 0.45, 0.95, paint(color));
-    for (const z of [0.55, 0.95, 1.35]) {
+    loft(g, [[-2.05, 0.82, 0.55, 1.3], [-1.2, 0.98, 0.42, 1.5], [-0.3, 0.88, 0.42, 1.12], [0.6, 0.62, 0.45, 1.0], [2.15, 0.56, 0.42, 0.92]], paint(color));
+    for (const z of [0.75, 1.3]) {
       for (const s of [-1, 1]) {
-        ball(g, 0.19, candy(CREAM), s * 0.24, 1.04, z);
-        ball(g, 0.09, candy(0xd90429), s * 0.24, 1.24, z);
-        tube(g, [[s * 0.42, 0.86, z], [s * 0.72, 0.72, z - 0.1], [s * 0.76, 0.5, z - 0.55]], 0.08, chrome());
+        const x = s * 0.3;
+        g.add(mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.24, 14), candy(WAFER, { rough: 0.6 }), x, 1.05, z));
+        ball(g, 0.23, candy(s > 0 ? 0xff8fc4 : CREAM, { rough: 0.25 }), x, 1.24, z);
+        ball(g, 0.1, candy(0xd90429, { rough: 0.05 }), x, 1.5, z);
+        tube(g, [[s * 0.5, 0.86, z], [s * 0.84, 0.72, z - 0.1], [s * 0.9, 0.5, z - 0.55]], 0.09, chrome());
       }
     }
     for (const s of [-1, 1]) {
-      tube(g, [[s * 0.82, 0.48, 0.9], [s * 0.95, 0.46, -0.3], [s * 0.95, 0.55, -1.0]], 0.13, cane());
-      exhaust(g, s * 0.62, 0.66, -2.1, 0.6);
+      tube(g, [[s * 0.9, 0.46, 0.9], [s * 1.02, 0.46, -0.3], [s * 1.02, 0.6, -1.0]], 0.14, cane());
+      exhaust(g, s * 0.55, 0.7, -2.2, 0.6);
     }
-    box(g, 1.05, 0.7, 0.14, chrome(), 0, 0.72, 2.2, 0.06);
-    for (let x = -0.36; x <= 0.37; x += 0.18) box(g, 0.07, 0.6, 0.08, candy(LICORICE), x, 0.72, 2.28, 0.02);
-    headlights(g, 0.72, 0.8, 1.95, 0.2);
-    plate(g, number, 0.87, 0.85, -0.9);
-    return { front: [1.15, 1.6, 0.5, 0.36], rear: [1.38, -1.25, 0.86, 0.76], seat: [0.72, -0.55], nose: [0.66, 2.34], gun: [1.1, 1.25, -0.4], deck: [1.4, -1.6] };
+    studs(g, 0.95, 0.9, -1.8, -0.3);
+    plate(g, number, 1.02, 1.12, -1.2);
+    return { front: [1.15, 1.6, 0.52, 0.38], rear: [1.42, -1.25, 0.9, 0.8], face: [1.58, -0.2], nose: [0.66, 2.18], deck: [1.5, -1.45], gun: [1.14, 1.25, -0.3] };
   },
-  // Rally car built of wafer layers, with a roll cage.
+  // Rally car built of wafer, with a candy-cane roll cage.
   wafer(g, color, number) {
-    profile(g, [[-2.05, 0.95], [-1.2, 1.08], [0.2, 1.02], [0.9, 0.98], [1.7, 0.86], [2.2, 0.62]], 0.4, 1.9, paint(color));
-    for (const y of [0.55, 0.72]) box(g, 1.96, 0.07, 3.9, candy(WAFER, { rough: 0.6 }), 0, y, -0.02, 0.06);
-    box(g, 0.34, 0.05, 1.3, candy(CREAM), -0.28, 1.06, 1.1, 0.02).rotation.x = 0.07;
-    box(g, 0.34, 0.05, 1.3, candy(CREAM), 0.28, 1.06, 1.1, 0.02).rotation.x = 0.07;
-    box(g, 0.66, 0.22, 0.7, candy(WAFER, { rough: 0.6 }), 0, 1.08, 1.05, 0.1);
+    loft(g, [[-2.05, 0.9, 0.42, 1.12], [-0.9, 1.0, 0.38, 1.18], [0.4, 0.96, 0.38, 1.08], [1.4, 0.9, 0.4, 0.98], [2.2, 0.82, 0.38, 0.84]], paint(color), 0, 4);
+    for (const y of [0.58, 0.76]) box(g, 2.04, 0.08, 3.5, candy(WAFER, { rough: 0.6 }), 0, y, -0.1, 0.06);
     for (const s of [-1, 1]) {
-      tube(g, [[s * 0.8, 1.0, 0.55], [s * 0.66, 2.05, -0.05], [s * 0.66, 2.05, -0.95], [s * 0.8, 1.0, -1.35]], 0.07, cane());
-      box(g, 0.22, 0.3, 0.9, candy(LICORICE), s * 0.95, 0.5, 0.0, 0.08);
-      exhaust(g, s * 0.55, 0.5, -2.1);
+      tube(g, [[s * 0.92, 1.0, 0.3], [s * 0.86, 2.2, -0.35], [s * 0.86, 2.2, -1.05], [s * 0.92, 1.0, -1.6]], 0.09, cane());
+      exhaust(g, s * 0.55, 0.55, -2.15);
     }
-    tube(g, [[-0.66, 2.05, -0.05], [0.66, 2.05, -0.05]], 0.07, cane());
-    tube(g, [[-0.66, 2.05, -0.95], [0.66, 2.05, -0.95]], 0.07, cane());
-    box(g, 2.0, 0.24, 0.3, candy(LICORICE), 0, 0.5, 2.22, 0.1);
-    for (const x of [-0.6, -0.2, 0.2, 0.6]) ball(g, 0.14, candy(0xfff6c0, { emissive: 0xffe680, glow: 0.9 }), x, 0.82, 2.22);
-    wing(g, color, 2.1, 1.55, -1.95, 0.95);
-    plate(g, number, 0.97, 0.8, -0.3);
-    return { front: [1.2, 1.4, 0.66, 0.5], rear: [1.22, -1.35, 0.66, 0.54], seat: [0.68, -0.45], nose: [0.52, 2.4], gun: [1.12, 1.25, -0.2], deck: [1.05, -1.55] };
+    for (const z of [-0.35, -1.05]) tube(g, [[-0.86, 2.2, z], [0.86, 2.2, z]], 0.09, cane());
+    for (const x of [-0.6, -0.2, 0.2, 0.6]) ball(g, 0.16, candy(0xfff6c0, { emissive: 0xffe680, glow: 1 }), x, 2.36, -0.35);
+    wing(g, color, 2.2, 1.6, -2.05, 1.05);
+    studs(g, 0.99, 0.95, -1.5, 1.4);
+    plate(g, number, 1.04, 0.8, -0.2);
+    return { front: [1.22, 1.4, 0.68, 0.52], rear: [1.24, -1.35, 0.68, 0.56], face: [1.52, 0.2], nose: [0.6, 2.23], deck: [1.15, -1.45], gun: [1.14, 1.25, 0.0] };
   },
-  // Sleek glossy sports car.
+  // Bubbly glossy sports car.
   gum(g, color, number) {
-    profile(g, [[-2.15, 1.05], [-1.5, 1.14], [-0.8, 0.94], [0.2, 0.86], [1.0, 0.84], [1.8, 0.66], [2.35, 0.46]], 0.34, 1.75, paint(color), 0, 0.3);
+    loft(g, [[-2.15, 0.78, 0.42, 1.08], [-1.3, 1.04, 0.34, 1.22], [-0.3, 0.9, 0.34, 1.0], [0.8, 0.9, 0.34, 1.02], [1.5, 0.98, 0.34, 1.02], [2.35, 0.72, 0.34, 0.78]], paint(color), 0, 2.6);
+    loft(g, [[-1.6, 0.4, 1.0, 1.3], [-0.9, 0.68, 0.9, 1.85], [-0.2, 0.66, 0.9, 1.7], [0.1, 0.55, 0.9, 1.2]], paint(color), 0, 2.2);
     for (const s of [-1, 1]) {
-      profile(g, [[0.6, 0.6], [1.0, 1.06], [1.45, 1.14], [1.9, 0.9], [2.2, 0.55]], 0.5, 0.5, paint(color), s * 0.92, 0.18);
-      profile(g, [[-2.05, 0.8], [-1.75, 1.22], [-1.25, 1.34], [-0.75, 1.1], [-0.5, 0.65]], 0.5, 0.55, paint(color), s * 0.92, 0.18);
-      box(g, 0.06, 0.04, 1.0, chrome(), s * 1.12, 0.68, 0.1, 0.02);
-      exhaust(g, s * 0.5, 0.55, -2.2);
-      ball(g, 0.14, candy(color), s * 1.02, 1.15, 0.62);
+      exhaust(g, s * 0.5, 0.58, -2.22);
+      headlights(g, 0.66, 0.92, 2.02, 0.15);
     }
-    const screen = mesh(new THREE.CylinderGeometry(0.72, 0.82, 0.5, 20, 1, true, -1.1, 2.2), glass(), 0, 1.05, -0.02);
-    g.add(screen);
-    box(g, 0.26, 0.05, 1.5, candy(CREAM), 0, 0.88, 1.1, 0.02).rotation.x = 0.13;
-    box(g, 1.9, 0.08, 0.4, candy(LICORICE), 0, 0.34, 2.25, 0.04);
-    headlights(g, 0.66, 0.66, 1.98, 0.15);
-    wing(g, color, 2.15, 1.48, -1.98, 1.05);
-    plate(g, number, 1.2, 0.76, -0.1);
-    return { front: [1.22, 1.35, 0.62, 0.46], rear: [1.25, -1.3, 0.7, 0.6], seat: [0.55, -0.45], nose: [0.56, 2.38], gun: [1.1, 1.2, -0.3], deck: [1.15, -1.45] };
+    icing(g, CREAM, 1.74, -0.75, 0.6, 0.62);
+    wing(g, color, 2.2, 1.55, -2.05, 1.05);
+    studs(g, 1.0, 0.7, -1.6, 1.5);
+    plate(g, number, 1.06, 0.88, -0.4);
+    return { front: [1.24, 1.35, 0.64, 0.48], rear: [1.28, -1.3, 0.72, 0.62], face: [1.45, 0.25], nose: [0.55, 2.38], deck: [1.22, -1.5], gun: [1.14, 1.2, 0.2] };
   },
-  // Tube-frame buggy with jelly panels.
+  // Tube-frame buggy with a see-through jelly body.
   jelly(g, color, number) {
-    const jello = once(`jelly${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.82, emissive: color, emissiveIntensity: 0.12 }));
-    box(g, 1.5, 0.22, 3.4, candy(LICORICE), 0, 0.62, 0, 0.1);
-    profile(g, [[0.55, 1.2], [1.1, 1.14], [1.75, 0.96], [2.0, 0.78]], 0.62, 1.4, jello, 0, 0.22);
-    profile(g, [[-1.85, 1.0], [-1.6, 1.3], [-0.95, 1.28], [-0.75, 0.9]], 0.62, 1.5, jello, 0, 0.22);
+    const jello = once(`jelly${color}`, () => new THREE.MeshPhysicalMaterial({ color, roughness: 0.03, clearcoat: 1, transparent: true, opacity: 0.84, emissive: color, emissiveIntensity: 0.16 }));
+    box(g, 1.5, 0.24, 3.6, candy(LICORICE), 0, 0.64, 0, 0.1);
+    loft(g, [[0.2, 0.74, 0.68, 1.3], [1.1, 0.8, 0.68, 1.2], [2.15, 0.6, 0.68, 0.98]], jello, 0, 2.4);
+    loft(g, [[-1.95, 0.6, 0.68, 1.15], [-1.3, 0.85, 0.68, 1.55], [-0.5, 0.78, 0.68, 1.2]], jello, 0, 2.4);
+    for (const [x, y, z, c] of [[-0.3, 0.95, 1.1, 0xff4f6a], [0.25, 0.92, 0.7, 0xffd23f], [0, 1.1, -1.35, 0xffffff], [0.35, 0.95, -0.95, 0x8a4fff]]) ball(g, 0.19, candy(c), x, y, z);
     for (const s of [-1, 1]) {
-      box(g, 0.28, 0.42, 1.3, jello, s * 0.74, 0.92, -0.1, 0.12);
-      tube(g, [[s * 0.72, 0.7, 0.95], [s * 0.68, 1.9, 0.3], [s * 0.68, 2.0, -0.85], [s * 0.7, 0.8, -1.7]], 0.09, candy(CREAM));
-      tube(g, [[s * 0.7, 0.66, 1.9], [s * 0.82, 0.66, 2.2], [0, 0.66, 2.3]], 0.08, chrome());
-      // Coil-over suspension.
-      for (const z of [1.35, -1.3]) tube(g, [[s * 0.55, 1.15, z * 0.85], [s * 1.15, 0.75, z]], 0.09, candy(0xffd23f));
-      exhaust(g, s * 0.38, 0.95, -1.95);
+      tube(g, [[s * 0.82, 0.7, 0.9], [s * 0.84, 2.1, 0.05], [s * 0.84, 2.15, -0.9], [s * 0.76, 0.8, -1.8]], 0.1, candy(CREAM));
+      for (const z of [1.35, -1.3]) tube(g, [[s * 0.55, 1.15, z * 0.85], [s * 1.15, 0.78, z]], 0.11, candy(0xffd23f));
+      exhaust(g, s * 0.38, 0.95, -2.05);
     }
-    tube(g, [[-0.68, 1.97, -0.3], [0.68, 1.97, -0.3]], 0.08, candy(CREAM));
-    for (const x of [-0.38, 0, 0.38]) ball(g, 0.15, candy(0xfff6c0, { emissive: 0xffe680, glow: 0.9 }), x, 2.14, -0.3);
-    headlights(g, 0.45, 0.98, 1.85, 0.13);
-    plate(g, number, 0.9, 0.95, -0.1);
-    return { front: [1.35, 1.4, 0.76, 0.54], rear: [1.38, -1.3, 0.82, 0.66], seat: [0.75, -0.25], nose: [0.72, 2.36], gun: [1.05, 1.3, -0.1], deck: [1.32, -1.35] };
+    tube(g, [[-0.84, 2.13, -0.4], [0.84, 2.13, -0.4]], 0.09, candy(CREAM));
+    for (const x of [-0.45, 0, 0.45]) ball(g, 0.18, candy(0xfff6c0, { emissive: 0xffe680, glow: 1 }), x, 2.32, -0.4);
+    plate(g, number, 0.88, 1.0, -1.2);
+    return { front: [1.38, 1.4, 0.8, 0.56], rear: [1.4, -1.3, 0.86, 0.68], face: [1.55, 0.2], nose: [0.8, 2.18], deck: [1.5, -1.35], gun: [1.12, 1.35, -0.1] };
   },
-  // Low, wide endurance prototype.
+  // Low, wide endurance prototype with swollen fenders.
   licorice(g, color, number) {
-    profile(g, [[-2.3, 0.82], [-1.2, 0.86], [0.2, 0.72], [1.4, 0.62], [2.45, 0.42]], 0.3, 1.6, candy(LICORICE), 0, 0.2);
+    loft(g, [[-2.3, 0.7, 0.34, 0.86], [-1.0, 0.8, 0.3, 0.9], [0.6, 0.78, 0.3, 0.82], [2.45, 0.66, 0.28, 0.64]], candy(LICORICE, { rough: 0.15 }));
     for (const s of [-1, 1]) {
-      profile(g, [[-2.3, 0.86], [-1.7, 1.2], [-1.15, 1.26], [-0.55, 0.86], [0.3, 0.7], [0.95, 1.02], [1.45, 1.1], [1.95, 0.84], [2.4, 0.46]], 0.3, 0.62, paint(color), s * 1.06, 0.2);
-      box(g, 0.05, 0.06, 2.6, candy(CREAM), s * 1.39, 0.52, -0.1, 0.02);
-      headlights(g, 1.06, 0.66, 2.22, 0.13);
-      exhaust(g, s * 0.4, 0.55, -2.35);
+      loft(g, [[-2.3, 0.3, 0.45, 0.95], [-1.45, 0.42, 0.4, 1.4], [-0.4, 0.34, 0.34, 0.86], [0.6, 0.34, 0.34, 0.92], [1.4, 0.42, 0.34, 1.24], [2.42, 0.28, 0.3, 0.66]], paint(color), s * 1.02, 2.4);
+      headlights(g, 1.02, 0.72, 2.32, 0.15);
+      exhaust(g, s * 0.4, 0.58, -2.38);
     }
-    profile(g, [[-2.1, 0.9], [-1.5, 1.45], [-0.95, 1.6], [-0.65, 0.95]], 0.7, 0.3, paint(color), 0, 0.08);
-    box(g, 2.9, 0.08, 0.4, candy(color), 0, 0.3, 2.3, 0.04);
-    wing(g, color, 2.9, 1.5, -2.1, 0.9);
-    plate(g, number, 1.4, 0.75, -0.1);
-    return { front: [1.15, 1.4, 0.55, 0.46], rear: [1.15, -1.45, 0.64, 0.6], seat: [0.42, -0.2], nose: [0.42, 2.52], gun: [1.12, 1.2, -0.1], deck: [1.3, -1.2] };
+    loft(g, [[-2.1, 0.12, 0.8, 1.2], [-1.3, 0.2, 0.8, 1.85], [-0.6, 0.16, 0.8, 1.25]], paint(color), 0, 2.2);
+    box(g, 2.9, 0.1, 0.42, paint(color), 0, 0.26, 2.28, 0.05);
+    wing(g, color, 2.9, 1.62, -2.2, 0.9);
+    studs(g, 1.42, 0.62, -1.0, 0.8);
+    plate(g, number, 1.47, 0.95, -0.2);
+    return { front: [1.2, 1.4, 0.58, 0.48], rear: [1.2, -1.45, 0.66, 0.62], face: [1.3, 0.1], nose: [0.46, 2.48], deck: [1.0, -0.8], gun: [1.05, 1.42, -0.05] };
   },
   // Long-hood muscle car with a blower sticking out.
   muscle(g, color, number) {
-    profile(g, [[-2.25, 1.12], [-1.4, 1.22], [-0.7, 1.0], [0.2, 0.98], [1.6, 1.0], [2.4, 0.9]], 0.42, 1.95, paint(color), 0, 0.14);
-    for (const x of [-0.3, 0.3]) box(g, 0.26, 0.04, 1.9, candy(CREAM), x, 1.03, 1.35, 0.02);
-    box(g, 0.8, 0.34, 0.95, chrome(), 0, 1.18, 1.35, 0.12);
-    box(g, 0.62, 0.3, 0.5, candy(LICORICE), 0, 1.46, 1.35, 0.1);
-    for (const x of [-0.2, 0.2]) ball(g, 0.14, candy(0xd90429, { rough: 0.05 }), x, 1.68, 1.35);
+    loft(g, [[-2.3, 0.9, 0.55, 1.3], [-1.3, 1.08, 0.42, 1.38], [-0.3, 0.96, 0.42, 1.12], [1.0, 0.96, 0.45, 1.14], [2.45, 0.92, 0.4, 1.02]], paint(color), 0, 4);
+    for (const x of [-0.3, 0.3]) box(g, 0.26, 0.05, 1.5, candy(CREAM), x, 1.15, 1.45, 0.02);
+    box(g, 0.86, 0.4, 0.9, chrome(), 0, 1.3, 1.35, 0.14);
+    box(g, 0.66, 0.32, 0.5, candy(LICORICE), 0, 1.62, 1.35, 0.12);
+    for (const x of [-0.22, 0.22]) ball(g, 0.17, candy(0xd90429, { rough: 0.04 }), x, 1.88, 1.35);
     for (const s of [-1, 1]) {
-      for (const z of [0.5, 0.15, -0.2]) tube(g, [[s * 0.92, 0.82, z], [s * 1.2, 0.7, z - 0.05], [s * 1.2, 0.5, z - 0.6]], 0.09, chrome());
-      exhaust(g, s * 0.7, 0.55, -2.35, 0.55);
+      for (const z of [0.7, 0.3, -0.1]) tube(g, [[s * 0.9, 0.95, z], [s * 1.25, 0.82, z - 0.05], [s * 1.25, 0.55, z - 0.6]], 0.1, chrome());
+      exhaust(g, s * 0.7, 0.6, -2.42, 0.55);
     }
-    box(g, 2.1, 0.3, 0.3, chrome(), 0, 0.5, 2.38, 0.1);
-    headlights(g, 0.68, 0.82, 2.3, 0.17);
-    wing(g, color, 2.2, 1.62, -2.05, 1.15);
-    plate(g, number, 1.0, 0.82, -0.3);
-    return { front: [1.22, 1.55, 0.58, 0.5], rear: [1.32, -1.35, 0.82, 0.8], seat: [0.7, -0.55], deck: [1.2, -1.55], nose: [0.55, 2.55], gun: [1.12, 1.2, 0.1] };
+    headlights(g, 0.72, 0.95, 2.42, 0.18);
+    wing(g, color, 2.3, 1.78, -2.1, 1.3);
+    studs(g, 1.06, 1.1, -2.0, -0.4);
+    plate(g, number, 1.12, 0.82, -0.9);
+    return { front: [1.26, 1.55, 0.6, 0.52], rear: [1.38, -1.35, 0.86, 0.84], face: [1.56, -0.35], nose: [0.66, 2.48], deck: [1.38, -1.55], gun: [1.18, 1.3, 0.2] };
   },
   // Lifted monster truck on giant wheels.
   monster(g, color, number) {
-    profile(g, [[-1.85, 1.95], [-1.0, 2.0], [0.4, 1.92], [1.3, 1.9], [1.95, 1.7]], 1.3, 1.9, paint(color), 0, 0.2);
+    loft(g, [[-1.95, 0.82, 1.45, 2.2], [-1.0, 1.0, 1.32, 2.35], [0.3, 0.94, 1.32, 2.12], [2.1, 0.86, 1.35, 2.02]], paint(color), 0, 3.4);
     box(g, 1.2, 0.3, 3.0, candy(LICORICE), 0, 1.15, 0, 0.1);
     for (const s of [-1, 1]) {
       for (const z of [1.45, -1.4]) {
-        tube(g, [[s * 0.4, 1.4, z * 0.6], [s * 1.0, 1.1, z]], 0.13, candy(0xffd23f));
-        tube(g, [[s * 0.55, 1.75, z * 0.8], [s * 1.15, 1.15, z]], 0.09, cane());
-        const arch = mesh(new THREE.TorusGeometry(1.18, 0.2, 10, 24, Math.PI).rotateY(Math.PI / 2), candy(0xff6fae), s * 1.0, 1.15, z);
-        g.add(arch);
+        tube(g, [[s * 0.4, 1.4, z * 0.6], [s * 1.0, 1.1, z]], 0.14, candy(0xffd23f));
+        g.add(mesh(new THREE.TorusGeometry(1.2, 0.24, 12, 28, Math.PI).rotateY(Math.PI / 2), candy(0xff6fae), s * 1.02, 1.15, z));
       }
-      exhaust(g, s * 0.7, 2.25, -1.85, 0.5);
+      exhaust(g, s * 0.7, 2.45, -1.9, 0.5);
     }
-    box(g, 1.7, 0.45, 0.25, chrome(), 0, 1.5, 2.0, 0.1);
-    headlights(g, 0.62, 1.78, 1.95, 0.19);
-    for (const x of [-0.55, -0.18, 0.18, 0.55]) ball(g, 0.14, candy(0xfff6c0, { emissive: 0xffe680, glow: 0.9 }), x, 2.1, -0.95);
-    plate(g, number, 0.97, 1.65, -0.5);
-    return { front: [1.58, 1.45, 1.1, 0.8], rear: [1.58, -1.4, 1.1, 0.8], seat: [1.7, -0.35], deck: [2.05, -1.35], nose: [1.42, 2.15], gun: [1.12, 2.15, 0.3] };
+    headlights(g, 0.66, 1.9, 2.08, 0.19);
+    icing(g, 0xff8fc4, 2.3, -1.15, 0.8, 0.7);
+    studs(g, 0.98, 1.85, -0.9, 0.9);
+    plate(g, number, 1.04, 1.7, -1.3);
+    return { front: [1.62, 1.45, 1.15, 0.84], rear: [1.62, -1.4, 1.15, 0.84], face: [2.55, 0.1], nose: [1.62, 2.13], deck: [2.45, -1.15], gun: [1.14, 2.3, 0.5] };
   },
   // Ice-cream van with a giant cone on the roof.
   icecream(g, color, number) {
-    box(g, 1.9, 1.75, 2.3, paint(color), 0, 1.45, -0.95, 0.3);
-    profile(g, [[0.2, 1.3], [1.0, 1.28], [1.8, 1.1], [2.25, 0.8]], 0.48, 1.85, paint(color), 0, 0.2);
-    box(g, 1.96, 0.3, 2.36, candy(CREAM), 0, 1.15, -0.95, 0.06);
+    loft(g, [[-2.15, 0.88, 0.5, 2.35], [-1.2, 1.02, 0.45, 2.55], [-0.2, 0.96, 0.45, 2.4], [0.1, 0.9, 0.45, 1.4]], paint(color), 0, 4);
+    loft(g, [[-0.1, 0.92, 0.45, 1.4], [1.3, 0.94, 0.45, 1.3], [2.25, 0.82, 0.45, 1.05]], paint(color), 0, 3);
+    icing(g, CREAM, 2.5, -1.15, 0.92, 0.92);
     for (const s of [-1, 1]) {
-      box(g, 0.06, 0.6, 1.2, glass(), s * 0.96, 1.85, -0.9, 0.02);
-      box(g, 0.3, 0.1, 1.35, cane(), s * 1.05, 2.22, -0.9, 0.05);
-      exhaust(g, s * 0.6, 0.55, -2.15);
+      box(g, 0.08, 0.6, 1.2, glass(), s * 1.0, 1.85, -1.0, 0.02);
+      box(g, 0.34, 0.1, 1.4, cane(), s * 1.1, 2.22, -1.0, 0.05);
+      exhaust(g, s * 0.6, 0.6, -2.3);
     }
-    const cone = mesh(new THREE.ConeGeometry(0.45, 1.0, 18).rotateX(Math.PI), candy(0xd9903f, { rough: 0.7, coat: 0.1 }), 0, 2.8, -1.25);
-    g.add(cone);
-    ball(g, 0.55, candy(0xff8fc4), 0, 3.45, -1.25);
-    ball(g, 0.42, candy(CREAM), 0, 3.95, -1.25);
-    ball(g, 0.16, candy(0xd90429, { rough: 0.05 }), 0, 4.4, -1.25);
-    headlights(g, 0.66, 0.85, 2.12, 0.18);
-    plate(g, number, 0.98, 1.6, -1.75);
-    return { front: [1.15, 1.45, 0.62, 0.48], rear: [1.15, -1.35, 0.7, 0.56], seat: [1.05, 0.0], deck: [2.33, -0.25], nose: [0.62, 2.38], gun: [1.12, 1.55, 0.4] };
+    g.add(mesh(new THREE.ConeGeometry(0.5, 1.1, 20).rotateX(Math.PI), mapped('waffle', () => stripeTexture('#e8ad5a', '#b9772f', 8, 5)), 0, 3.25, -1.3));
+    ball(g, 0.64, candy(0xff8fc4, { rough: 0.3 }), 0, 3.98, -1.3);
+    ball(g, 0.5, candy(0xaef0d1, { rough: 0.3 }), 0, 4.6, -1.3);
+    ball(g, 0.19, candy(0xd90429, { rough: 0.04 }), 0, 5.15, -1.3);
+    headlights(g, 0.66, 0.95, 2.15, 0.19);
+    studs(g, 1.02, 1.0, -1.8, 1.5);
+    plate(g, number, 1.06, 1.5, -1.85);
+    return { front: [1.18, 1.45, 0.64, 0.5], rear: [1.18, -1.35, 0.72, 0.58], face: [1.82, 0.28], nose: [0.72, 2.28], deck: [2.65, -0.45], gun: [1.14, 1.5, 0.6] };
   },
   // Soda-bottle rocket.
   rocket(g, color, number) {
-    const hull = mesh(new THREE.CapsuleGeometry(0.66, 2.6, 10, 24).rotateX(Math.PI / 2), paint(color), 0, 0.9, 0.1);
-    g.add(hull);
-    g.add(mesh(new THREE.CylinderGeometry(0.68, 0.68, 1.0, 26, 1, true).rotateX(Math.PI / 2), cane(), 0, 0.9, -0.3));
-    g.add(mesh(new THREE.ConeGeometry(0.4, 0.8, 20).rotateX(Math.PI / 2), candy(0xd90429, { rough: 0.05 }), 0, 0.9, 2.4));
-    g.add(mesh(new THREE.CylinderGeometry(0.45, 0.72, 0.8, 22, 1, true).rotateX(Math.PI / 2), chrome(), 0, 0.9, -2.1));
-    ball(g, 0.4, candy(0xff7a2f, { emissive: 0xff5a00, glow: 1.6 }), 0, 0.9, -2.15);
+    loft(g, [[-2.2, 0.42, 0.55, 1.35], [-1.4, 0.78, 0.3, 1.6], [0.4, 0.74, 0.34, 1.45], [1.6, 0.56, 0.45, 1.25], [2.35, 0.46, 0.45, 1.15]], paint(color), 0, 2);
+    g.add(mesh(new THREE.CylinderGeometry(0.8, 0.8, 0.7, 30, 1, true).rotateX(Math.PI / 2), cane(), 0, 0.95, -0.7));
+    g.add(mesh(new THREE.ConeGeometry(0.3, 0.75, 20).rotateX(Math.PI / 2), candy(0xd90429, { rough: 0.04 }), 0, 1.12, 2.5));
+    g.add(mesh(new THREE.CylinderGeometry(0.45, 0.72, 0.75, 24, 1, true).rotateX(Math.PI / 2), chrome(), 0, 0.95, -2.35));
+    ball(g, 0.42, candy(0xff7a2f, { emissive: 0xff5a00, glow: 1.8 }), 0, 0.95, -2.4);
     for (const s of [-1, 1]) {
-      box(g, 0.9, 0.1, 0.9, paint(color), s * 0.95, 0.85, -1.5, 0.05).rotation.z = s * 0.2;
-      tube(g, [[s * 0.5, 0.75, 1.4], [s * 1.0, 0.6, 1.5]], 0.07, chrome());
+      wrapped(g, 0xff3d7f, s * 0.98, 0.95, -1.0);
+      tube(g, [[s * 0.5, 0.75, 1.4], [s * 1.0, 0.6, 1.5]], 0.08, chrome());
     }
-    box(g, 0.1, 1.0, 0.8, paint(color), 0, 1.85, -1.65, 0.04);
-    plate(g, number, 0.74, 0.95, 0.7);
-    return { front: [1.15, 1.5, 0.52, 0.34], rear: [1.12, -1.2, 0.72, 0.6], seat: [0.95, -0.35], deck: [1.55, -1.1], nose: [0.55, 2.1], gun: [1.05, 1.15, 0.2] };
+    box(g, 0.12, 1.1, 0.85, paint(color), 0, 1.95, -1.75, 0.05);
+    studs(g, 0.76, 0.95, -0.1, 1.2);
+    plate(g, number, 0.84, 1.15, 0.2);
+    return { front: [1.18, 1.5, 0.54, 0.36], rear: [1.18, -1.2, 0.76, 0.62], face: [1.72, 0.1], nose: [0.68, 2.3], deck: [1.55, -1.15], gun: [1.08, 1.45, 0.3] };
   },
   // Six-wheeled marshmallow tank.
   tank(g, color, number) {
-    box(g, 2.2, 0.8, 4.2, candy(0xfff3f8, { rough: 0.55 }), 0, 0.95, 0, 0.4);
-    box(g, 2.26, 0.22, 4.26, paint(color), 0, 0.95, 0, 0.3);
+    loft(g, [[-2.2, 1.0, 0.55, 1.45], [-1.0, 1.14, 0.45, 1.55], [1.0, 1.14, 0.45, 1.45], [2.2, 1.0, 0.5, 1.3]], candy(0xfff3f8, { rough: 0.45 }), 0, 4);
+    box(g, 2.36, 0.24, 4.0, paint(color), 0, 0.98, 0, 0.35);
     for (const s of [-1, 1]) {
-      for (const z of [-1.5, -0.8, 0.9, 1.6]) {
-        g.add(mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.5, 16), candy(z > 0 ? 0xffc2dc : CREAM, { rough: 0.55 }), s * 0.72, 1.55, z));
-      }
-      exhaust(g, s * 0.75, 1.0, -2.2, 0.6);
-      box(g, 0.2, 0.55, 3.4, paint(color), s * 1.18, 1.2, 0, 0.08);
+      for (const z of [-1.5, -0.85]) g.add(mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.55, 18), candy(z < -1 ? 0xffc2dc : CREAM, { rough: 0.55 }), s * 0.72, 1.8, z));
+      exhaust(g, s * 0.75, 1.0, -2.35, 0.6);
+      box(g, 0.24, 0.55, 3.2, paint(color), s * 1.22, 1.3, 0, 0.1);
     }
-    box(g, 2.4, 0.4, 0.3, chrome(), 0, 0.7, 2.18, 0.12);
-    headlights(g, 0.75, 1.1, 2.12, 0.2);
-    plate(g, number, 1.3, 1.2, -0.2);
-    return { front: [1.4, 1.55, 0.6, 0.6], mid: [1.4, 0.05, 0.6, 0.6], rear: [1.4, -1.45, 0.6, 0.6], seat: [1.1, -0.35], deck: [1.4, -1.65], nose: [0.82, 2.38], gun: [1.18, 1.6, 0.3] };
+    headlights(g, 0.78, 1.14, 2.18, 0.2);
+    studs(g, 1.36, 1.32, -1.3, 1.3);
+    plate(g, number, 1.38, 1.05, -0.2);
+    return { front: [1.44, 1.55, 0.62, 0.62], mid: [1.44, 0.05, 0.62, 0.62], rear: [1.44, -1.45, 0.62, 0.62], face: [1.88, 0.15], nose: [0.82, 2.23], deck: [1.55, -1.6], gun: [1.22, 1.75, 0.3] };
   },
 };
 
@@ -449,6 +519,8 @@ function bake(group) {
   return out;
 }
 
+const blobGeometry = new THREE.PlaneGeometry(4.6, 6.2).rotateX(-Math.PI / 2);
+
 export function buildCar(look, number = 1) {
   const group = new THREE.Group();
   const parts = new THREE.Group();
@@ -457,7 +529,12 @@ export function buildCar(look, number = 1) {
   const decor = DECOR[look.decor].id;
   // The topper sits further back when sweets take the deck.
   topper(parts, TOPPERS[look.topper].id, decor === 'none' ? spec.deck : [spec.deck[0], spec.deck[1] - 0.55]);
-  decorate(parts, decor, spec.deck, spec.gun[0] - 0.05);
+  // Sweets are oversized on purpose, so they read from the chase camera.
+  const sweets = new THREE.Group();
+  sweets.scale.setScalar(1.35);
+  sweets.position.set(0, spec.deck[0], spec.deck[1]);
+  decorate(sweets, decor, [0, 0], (spec.gun[0] - 0.05) / 1.35);
+  parts.add(sweets);
   weapon(parts, WEAPONS[look.weapon].id, spec.gun);
   if (look.sprinkles) {
     const geo = new THREE.CapsuleGeometry(0.03, 0.14, 2, 6);
@@ -471,7 +548,7 @@ export function buildCar(look, number = 1) {
   const chassis = bake(parts);
   group.add(chassis);
   // Not baked: the eyes move. It rides on the chassis so it leans with the body.
-  const face = buildFace(look.face, paint(color), spec.seat, spec.nose);
+  const face = buildFace(look.face, paint(color), spec.face, spec.nose);
   chassis.add(face);
 
   const wheels = [];
@@ -488,14 +565,31 @@ export function buildCar(look, number = 1) {
     }
     group.add(mesh(new THREE.CylinderGeometry(0.09, 0.09, half * 2, 8).rotateZ(Math.PI / 2), chrome(), 0, radius, z));
   }
-  group.userData = { wheels, chassis, face };
+  // Soft contact shadow grounds the car even where real shadows are off.
+  const blob = new THREE.Mesh(blobGeometry, once('blob', () => new THREE.MeshBasicMaterial({
+    map: canvasTexture(128, 128, (c) => {
+      const grad = c.createRadialGradient(64, 64, 8, 64, 64, 64);
+      grad.addColorStop(0, 'rgba(40,5,30,.62)');
+      grad.addColorStop(0.65, 'rgba(40,5,30,.34)');
+      grad.addColorStop(1, 'rgba(40,5,30,0)');
+      c.fillStyle = grad;
+      c.fillRect(0, 0, 128, 128);
+    }),
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3,
+  })));
+  blob.userData.shared = true;
+  blob.position.y = 0.09;
+  group.add(blob);
+  group.userData = { wheels, chassis, face, blob, gun: spec.gun };
   return group;
 }
 
 // Frees per-car geometry; materials are shared and stay cached.
 // Eye geometries are module-level too: disposing them only makes three.js upload them again.
 export function disposeCar(model) {
-  model.traverse((o) => o.geometry?.dispose());
+  model.traverse((o) => {
+    if (!o.userData.shared) o.geometry?.dispose();
+  });
 }
 
 export function animateCar(model, state, dt) {

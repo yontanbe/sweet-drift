@@ -31,10 +31,10 @@ export const FACES = ['נחוש', 'שמח', 'ערמומי', 'רגוע', 'נדה�
 
 // cooldown: seconds between shots; cost: share of the ammo meter; hit: [stun seconds, speed kept].
 export const WEAPONS = [
-  { id: 'gumgun', name: 'מקלע מסטיק', cooldown: 0.14, cost: 0.055, speed: 55, hit: [0.3, 0.8], spread: [0] },
-  { id: 'jawbreaker', name: 'תותח סוכרייה', cooldown: 0.9, cost: 0.34, speed: 48, hit: [1.1, 0.4], spread: [0] },
-  { id: 'popcorn', name: 'רובה פופקורן', cooldown: 0.55, cost: 0.2, speed: 50, hit: [0.35, 0.75], spread: [-9, 0, 9] },
-  { id: 'rocket', name: 'טילי לקקן', cooldown: 0.75, cost: 0.3, speed: 42, hit: [0.8, 0.5], spread: [0], homing: true },
+  { id: 'gumgun', name: 'מקלע מסטיק', cooldown: 0.07, cost: 0.042, speed: 120, hit: [0.3, 0.8], spread: [0] },
+  { id: 'jawbreaker', name: 'תותח סוכרייה', cooldown: 0.45, cost: 0.2, speed: 100, hit: [1.1, 0.4], spread: [0] },
+  { id: 'popcorn', name: 'רובה פופקורן', cooldown: 0.28, cost: 0.11, speed: 105, hit: [0.35, 0.75], spread: [-14, 0, 14] },
+  { id: 'rocket', name: 'טילי לקקן', cooldown: 0.36, cost: 0.17, speed: 85, hit: [0.8, 0.5], spread: [0], homing: true },
 ];
 
 export const DECOR = [

@@ -72,12 +72,16 @@ export function createItemViews(scene) {
   const boxMat = new THREE.MeshPhysicalMaterial({ color: 0xff5fb0, transparent: true, opacity: 0.6, roughness: 0.05, clearcoat: 1, emissive: 0xff2f90, emissiveIntensity: 0.5 });
   const markMat = new THREE.SpriteMaterial({ map: mark });
   const shotGeos = [
-    new THREE.CapsuleGeometry(0.3, 0.9, 4, 10).rotateX(Math.PI / 2),
-    new THREE.SphereGeometry(0.95, 18, 14),
+    new THREE.CapsuleGeometry(0.22, 1.1, 4, 10).rotateX(Math.PI / 2),
+    new THREE.SphereGeometry(0.85, 18, 14),
     new THREE.IcosahedronGeometry(0.45, 0),
     new THREE.ConeGeometry(0.45, 1.8, 12).rotateX(Math.PI / 2),
   ];
-  const shotMats = [0xff2fc0, 0x2ec5ff, 0xffe27a, 0xff7a2f].map((c) => candy(c, { emissive: c, glow: 1.3 }));
+  const SHOT_COLORS = [0xff2fc0, 0x2ec5ff, 0xffd23f, 0xff6a1f];
+  const shotMats = SHOT_COLORS.map((c) => candy(c, { emissive: c, glow: 2.2 }));
+  // A long glowing streak behind every shot, fading toward the tail.
+  const trailGeo = new THREE.ConeGeometry(0.3, 7, 8, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -3.6);
+  const trailMats = SHOT_COLORS.map((c) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
   const puddleGeo = new THREE.CircleGeometry(2.6, 24).rotateX(-Math.PI / 2);
   const puddleMat = new THREE.MeshPhysicalMaterial({ color: 0xd98a00, roughness: 0.05, clearcoat: 1, transparent: true, opacity: 0.9 });
   let boxes = [];
@@ -115,15 +119,20 @@ export function createItemViews(scene) {
         boxes[i].children[0].rotation.set(time, time * 1.3, 0);
         boxes[i].position.y = b.y + 1.6 + Math.sin(time * 3 + i) * 0.25;
       });
-      sync(pools.shots, race.shots, () => new THREE.Mesh(shotGeos[0], shotMats[0]));
+      sync(pools.shots, race.shots, () => {
+        const m = new THREE.Mesh(shotGeos[0], shotMats[0]);
+        m.add(new THREE.Mesh(trailGeo, trailMats[0]));
+        return m;
+      });
       pools.shots.forEach((m, i) => {
         if (!m.visible) return;
         const shot = race.shots[i];
         m.geometry = shotGeos[shot.kind];
         m.material = shotMats[shot.kind];
+        m.children[0].material = trailMats[shot.kind];
         m.position.y += 1.2;
         const p = sampleAt(race.track, shot.dist);
-        m.rotation.set(shot.kind === 2 ? time * 9 : 0, p.heading, 0);
+        m.rotation.set(0, p.heading, shot.kind === 2 ? time * 14 : time * 8);
       });
       sync(pools.puddles, race.puddles, () => new THREE.Mesh(puddleGeo, puddleMat));
       for (const m of pools.puddles) if (m.visible) m.position.y += 0.1;
@@ -139,4 +148,62 @@ export function createShieldBubble() {
   m.position.y = 1.2;
   m.visible = false;
   return m;
+}
+
+// Short-lived glowing flashes: muzzle fire and impact blasts.
+export function createBursts(scene) {
+  const flash = canvasTexture(128, 128, (g) => {
+    g.translate(64, 64);
+    const grad = g.createRadialGradient(0, 0, 4, 0, 0, 62);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.3, 'rgba(255,225,120,.95)');
+    grad.addColorStop(1, 'rgba(255,80,0,0)');
+    g.fillStyle = grad;
+    g.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const r = i % 2 ? 24 : 62;
+      g.lineTo(Math.cos((i / 16) * Math.PI * 2) * r, Math.sin((i / 16) * Math.PI * 2) * r);
+    }
+    g.fill();
+  });
+  const ringGeo = new THREE.RingGeometry(0.8, 1, 36).rotateX(-Math.PI / 2);
+  const pool = Array.from({ length: 40 }, () => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: flash, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xffe9a0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide }));
+    sprite.visible = ring.visible = false;
+    scene.add(sprite, ring);
+    return { sprite, ring, life: 0, ttl: 1, size: 1, blast: false };
+  });
+  let next = 0;
+  return {
+    add(x, y, z, size, blast = false) {
+      const b = pool[next];
+      next = (next + 1) % pool.length;
+      Object.assign(b, { size, blast, ttl: blast ? 0.38 : 0.07 });
+      b.life = b.ttl;
+      b.sprite.position.set(x, y, z);
+      b.ring.position.set(x, y - 0.8, z);
+      b.sprite.material.rotation = Math.random() * 6;
+      b.sprite.visible = true;
+      b.ring.visible = blast;
+    },
+    update(dt) {
+      for (const b of pool) {
+        if (b.life <= 0) continue;
+        b.life -= dt;
+        const t = 1 - Math.max(0, b.life) / b.ttl;
+        b.sprite.scale.setScalar(b.size * (b.blast ? 0.5 + t : 1));
+        b.sprite.material.opacity = 1 - t * t;
+        b.ring.scale.setScalar(1 + t * b.size * 1.3);
+        b.ring.material.opacity = 1 - t;
+        if (b.life <= 0) b.sprite.visible = b.ring.visible = false;
+      }
+    },
+    clear() {
+      for (const b of pool) {
+        b.life = 0;
+        b.sprite.visible = b.ring.visible = false;
+      }
+    },
+  };
 }
