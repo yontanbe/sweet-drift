@@ -25,7 +25,9 @@ h2 { font-size: 1.8rem; text-align: center; margin-bottom: 10px; }
 #title h1 { font-size: clamp(3rem, 11vw, 8rem); line-height: .95; color: #fff; -webkit-text-stroke: 3px var(--plum); paint-order: stroke fill; text-shadow: 0 8px 0 var(--pink), 0 16px 30px #4a135066; transform: rotate(-3deg); }
 #title h1 span { color: #ffd23f; }
 #title p { margin-top: 14px; font-size: 1.5rem; color: #fff; text-shadow: 0 2px 8px var(--plum); }
-#title nav { display: flex; gap: 16px; align-items: center; }
+#title nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; align-items: center; }
+#kids[aria-pressed="true"] { background: var(--plum); color: #fff; box-shadow: 0 5px 0 #1d0720; }
+#kids-note { position: absolute; bottom: 1.5vh; width: 100%; left: 0; font-size: 1rem !important; font-weight: 800; }
 #challenge { font-size: 1.1rem; font-weight: 800; margin-top: 12px; margin-bottom: auto; padding: 10px 18px; }
 
 #garage { justify-content: flex-start; align-items: center; padding: 16px; }
@@ -102,3 +104,8 @@ body.touch #boost { bottom: auto; top: max(14px, env(safe-area-inset-top)); widt
   #minimap { width: 100px; height: 100px; }
   #hud-side { top: 118px; }
 }
+
+/* Kids mode: only the two steering buttons, and bigger. */
+body.kids #touch .actions { display: none; }
+body.kids #touch .steer { right: 14px; justify-content: space-between; }
+body.kids #touch .steer button { width: 120px; height: 120px; font-size: 3rem; }

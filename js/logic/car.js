@@ -85,7 +85,9 @@ export function stepCar(car, input, track, dt) {
   const calm = 1 - 0.3 * Math.min(1, Math.abs(car.speed) / maxSpeed);
   car.heading -= steer * TURN * calm * (car.drifting ? 1.5 : 1) * speedFactor * dt;
   if (input.assist && want === 0 && !car.airborne && car.speed > 5) {
-    const off = angleDiff(track.samples[car.idx].heading, car.heading);
+    // For children the hands-off line also eases back to the middle of the road.
+    const home = input.guard ? Math.max(-0.35, Math.min(0.35, car.lateral * 0.04)) : 0;
+    const off = angleDiff(track.samples[car.idx].heading - home, car.heading);
     if (Math.abs(off) < 1) car.heading += off * Math.min(1, 3.4 * dt);
   }
   const hold = car.slip > 0 ? 0.6 : car.drifting ? grip * 0.6 : grip * 1.6;
@@ -98,12 +100,13 @@ export function stepCar(car, input, track, dt) {
   const prevIdx = car.idx;
   const { idx, lateral } = project(track, car.x, car.z, car.idx);
   const p = track.samples[idx];
-  const limit = track.halfWidth + WALL;
+  // With the guard on, the wall is the edge of the road and touching it costs no speed.
+  const limit = input.guard ? track.halfWidth - 1 : track.halfWidth + WALL;
   if (Math.abs(lateral) > limit) {
     const over = lateral - Math.sign(lateral) * limit;
     car.x -= p.lx * over;
     car.z -= p.lz * over;
-    car.speed *= Math.exp(-2 * dt);
+    if (!input.guard) car.speed *= Math.exp(-2 * dt);
     car.moveDir += angleDiff(p.heading, car.moveDir) * Math.min(1, 4 * dt);
   }
   car.lateral = Math.max(-limit, Math.min(limit, lateral));

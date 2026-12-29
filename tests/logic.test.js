@@ -145,3 +145,24 @@ test('rivals finish a full race in a sensible time', () => {
   }
   assert.equal(standings(race).at(-1), race.player);
 });
+
+test('kids mode: with no keys at all the car drives, uses items and finishes', () => {
+  let seed = 1;
+  const race = createRace(track, DEFAULT_CAR, { random: () => ((seed = (seed * 16807) % 2147483647) / 2147483647) });
+  const events = [];
+  for (let i = 0; i < 60 * 330; i++) events.push(...stepRace(race, { ...idle, kids: true }, 1 / 60));
+  assert.ok(race.player.finished, `stuck at ${Math.round(race.player.dist)}`);
+  const mine = (type) => events.filter((e) => e.type === type && e.car === race.player).length;
+  assert.ok(mine('fire') > 0, 'never fired');
+  assert.ok(mine('use') > 0, 'never used an item');
+  assert.ok(race.player.finishTime < 260, String(race.player.finishTime));
+});
+
+test('kids mode: holding one direction keeps the car on the road and moving', () => {
+  for (const steer of [1, -1]) {
+    const race = createRace(track, DEFAULT_CAR, { rivals: [] });
+    for (let i = 0; i < 60 * 20; i++) stepRace(race, { ...idle, steer, kids: true }, 1 / 60);
+    assert.ok(Math.abs(race.player.lateral) <= track.halfWidth, String(race.player.lateral));
+    assert.ok(race.player.speed > 20, String(race.player.speed));
+  }
+});

@@ -90,6 +90,33 @@ export function setupGarage(car, onChange) {
   refresh();
 }
 
+// Remembers the choice; `onChange` is told right away and on every press.
+export function setupKids(onChange) {
+  let kids = false;
+  try {
+    kids = localStorage.getItem('sweet-drift-kids') === '1';
+  } catch {
+    // Storage blocked: starts off each visit.
+  }
+  const apply = () => {
+    $('kids').setAttribute('aria-pressed', String(kids));
+    $('kids-note').hidden = !kids;
+    document.body.classList.toggle('kids', kids);
+    $('help').textContent = kids ? 'רק ימינה ושמאלה: ← → או A / D' : 'חצים / WASD לנהיגה · F לירי · רווח לדריפט · Shift לטורבו · E לפריט';
+    onChange(kids);
+  };
+  $('kids').addEventListener('click', () => {
+    kids = !kids;
+    try {
+      localStorage.setItem('sweet-drift-kids', kids ? '1' : '0');
+    } catch {
+      // Private mode: the choice lasts for this visit only.
+    }
+    apply();
+  });
+  apply();
+}
+
 export function createHud(track) {
   const map = $('minimap').getContext('2d');
   const xs = track.samples.map((p) => p.x);

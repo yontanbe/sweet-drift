@@ -15,7 +15,7 @@ import { SPRINKLE_COLORS, candy, mesh } from './render/materials.js';
 import { buildSpectacle } from './render/spectacle.js';
 import { GradeShader, createFlames, createSkidMarks, createStreaks, flicker } from './render/speed.js';
 import { buildWorld, createSky } from './render/world.js';
-import { $, createHud, loadCar, recordBest, setupGarage, showResults } from './ui.js';
+import { $, createHud, loadCar, recordBest, setupGarage, setupKids, showResults } from './ui.js';
 
 function fatal(text) {
   $('fatal').hidden = false;
@@ -132,6 +132,7 @@ function start(renderer) {
   let time = 0;
   const camPos = new THREE.Vector3();
   let camDir = 0;
+  let kids = false;
 
   function setShowCar(look) {
     if (showCar) {
@@ -293,7 +294,7 @@ function start(renderer) {
   }
 
   function updateRace(dt) {
-    for (const event of stepRace(race, input.read(), dt)) handle(event);
+    for (const event of stepRace(race, { ...input.read(), kids }, dt)) handle(event);
     race.cars.forEach((c, i) => {
       const m = models[i];
       const at = pose(c);
@@ -400,6 +401,7 @@ function start(renderer) {
   });
 
   setupGarage(car, setShowCar);
+  setupKids((value) => (kids = value));
   setScreen('title');
 
   let last = performance.now();

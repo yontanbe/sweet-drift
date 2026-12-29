@@ -171,13 +171,16 @@ function stepItems(race, dt, events) {
   race.puddles = race.puddles.filter((p) => p.life > 0);
 }
 
+function inSights(race, car) {
+  return race.cars.some((c) => c !== car && !c.finished && c.mercy <= 0
+    && gapAhead(race.track, car.dist, c) > 3 && gapAhead(race.track, car.dist, c) < 35 && Math.abs(c.lateral - car.lateral) < 3.5);
+}
+
 // Rivals shoot when someone is in their sights, with a breather between bursts.
 function aiShoots(race, car) {
   car.aim -= STEP;
   if (car.aim > 0) return false;
-  const inSights = race.cars.some((c) => c !== car && !c.finished && c.mercy <= 0
-    && gapAhead(race.track, car.dist, c) > 3 && gapAhead(race.track, car.dist, c) < 35 && Math.abs(c.lateral - car.lateral) < 3.5);
-  if (!inSights) return false;
+  if (!inSights(race, car)) return false;
   car.aim = 2.5 + race.random() * 3;
   return true;
 }
@@ -213,7 +216,10 @@ function tick(race, playerInput, events) {
   if (before < 0) events.push({ type: 'go' });
 
   for (const car of race.cars) {
-    const input = car.ai || car.finished ? aiInput(race, car) : { ...playerInput, assist: true };
+    let input = car.ai || car.finished ? aiInput(race, car) : { ...playerInput, assist: true };
+    // Kids mode: the child only steers; gas, turbo, guns and items work by themselves.
+    const kid = !car.ai && !car.finished && !!playerInput.kids;
+    if (kid) input = { ...input, guard: true, throttle: !input.brake, boost: input.boost || aiInput(race, car).boost, fire: input.fire || inSights(race, car) };
     car.prev = { x: car.x, y: car.y, z: car.z, heading: car.heading };
     const base = car.stats;
     car.reload = Math.max(0, car.reload - STEP);
@@ -225,11 +231,11 @@ function tick(race, playerInput, events) {
       const gap = race.player.dist - car.dist;
       const band = gap > 60 ? 1.07 : gap < -80 ? 0.93 : 1;
       car.stats = { ...base, maxSpeed: base.maxSpeed * car.skill * band };
-      if (car.item) {
-        car.itemWait -= STEP;
-        if (car.itemWait <= 0) useItem(race, car, events);
-      }
-    } else if (input.useItem && !car.finished) {
+    }
+    if ((car.ai || kid) && car.item) {
+      car.itemWait -= STEP;
+      if (car.itemWait <= 0) useItem(race, car, events);
+    } else if (!car.ai && input.useItem && !car.finished) {
       useItem(race, car, events);
     }
     const lapBefore = Math.floor(car.dist / race.track.length);
